@@ -59,11 +59,12 @@ import media.valo.tower_android.model.SubscriptionTier
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "PlayBillingDataSource"
-private const val OPERATION_TIMEOUT_MILLIS = 15_000L
 private const val ACKNOWLEDGEMENT_ERROR =
     "Dein Kauf wurde erkannt, konnte aber noch nicht bestätigt werden."
 private const val PENDING_ERROR =
@@ -91,15 +92,16 @@ internal fun billingError(code: Int): String = when (code) {
 /**
  * Application-scoped store coordinator.
  * All mutable bookkeeping is confined to [dispatcher], which is Main in production.
- * Only service operations are serialized and timed; checkout is never timed or awaited.
+ * Service queries are serialized and timed; Play's listener completes checkout.
+ * A missing listener callback keeps checkout reserved until process restart.
+ * Refresh and elapsed time never release a handed-off checkout.
  */
 @Singleton
 class PlayBillingDataSource internal constructor(
     private val createClient: (PurchasesUpdatedListener) -> BillingClient,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
-    private val checkoutReturnObserver: CheckoutReturnObserver,
-    private val operationTimeoutMillis: Long = OPERATION_TIMEOUT_MILLIS
+    private val operationTimeout: Duration = 15.seconds
 ) : BillingDataSource {
 
     @Inject
@@ -116,8 +118,7 @@ class PlayBillingDataSource internal constructor(
                 .build()
         },
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-        Dispatchers.Main.immediate,
-        AndroidCheckoutReturnObserver()
+        Dispatchers.Main.immediate
     )
 
     private val mutableState = MutableStateFlow(BillingState())
@@ -131,16 +132,8 @@ class PlayBillingDataSource internal constructor(
     private var ownershipRevision = 0L
     private var ownershipKnown = false
     private var serviceWork = 0
-    @Volatile
-    private var checkoutSequence = 0L
-
-    private class Checkout {
-        var handedOff = false
-        var uiReturned = false
-        var stopObserving: (() -> Unit)? = null
-    }
-
-    private var checkout: Checkout? = null
+    private enum class Checkout { IDLE, PREFLIGHT, AWAITING_CALLBACK }
+    private var checkout = Checkout.IDLE
 
     // Inventory recovery must not erase a checkout result or an acknowledgement failure.
     private var checkoutError: String? = null
@@ -167,9 +160,8 @@ class PlayBillingDataSource internal constructor(
     private fun newClient(): BillingClient {
         lateinit var created: BillingClient
         created = createClient { result, purchases ->
-            val checkoutAtReceipt = checkoutSequence
             scope.launch(dispatcher) {
-                if (currentClient === created) handlePurchaseUpdate(result, purchases, checkoutAtReceipt)
+                if (currentClient === created) handlePurchaseUpdate(result, purchases)
             }
         }
         return created
@@ -208,12 +200,11 @@ class PlayBillingDataSource internal constructor(
 
     private suspend fun launchPurchase(activity: WeakReference<Activity>, tier: SubscriptionTier) =
         withContext(dispatcher) {
-            if (checkout != null || serviceWork > 0) {
+            if (checkout != Checkout.IDLE || serviceWork > 0) {
                 fail("Bitte warte, bis der aktuelle Vorgang abgeschlossen ist.")
             }
-            val reservation = Checkout()
-            checkoutSequence++
-            checkout = reservation
+            checkout = Checkout.PREFLIGHT
+            var handedOff = false
             checkoutError = null
             publishOwnership()
             try {
@@ -235,21 +226,11 @@ class PlayBillingDataSource internal constructor(
                     if (!isConnected || !ownershipKnown) {
                         throw BillingException(billingError(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED))
                     }
-                    if (checkout !== reservation) {
-                        throw BillingException("Der Kauf wurde unterbrochen. Bitte versuche es erneut.")
-                    }
                     val host = activity.get()?.takeUnless { it.isFinishing || it.isDestroyed }
                         ?: throw BillingException("Bitte öffne die Abonnementseite erneut, um den Kauf zu starten.")
-                    reservation.stopObserving = checkoutReturnObserver.observe(host) {
-                        scope.launch(dispatcher) {
-                            if (checkout === reservation) {
-                                reservation.uiReturned = true
-                                refreshPurchases()
-                            }
-                        }
-                    }
-                    // This synchronous handoff has no suspension or checkout deadline.
+                    // Arm before launch so an inline listener can complete checkout without rearming it.
                     // Once Play accepts it, caller cancellation must not release the reservation.
+                    checkout = Checkout.AWAITING_CALLBACK
                     val result = try {
                         client.launchBillingFlow(host, purchaseParams(product, plan.offerToken))
                     } catch (e: CancellationException) {
@@ -259,7 +240,7 @@ class PlayBillingDataSource internal constructor(
                         throw BillingException(billingError(BillingClient.BillingResponseCode.ERROR))
                     }
                     when (result.responseCode) {
-                        BillingClient.BillingResponseCode.OK -> reservation.handedOff = true
+                        BillingClient.BillingResponseCode.OK -> handedOff = true
                         BillingClient.BillingResponseCode.USER_CANCELED -> checkoutError = null
                         BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
                             refreshLocked()
@@ -272,7 +253,7 @@ class PlayBillingDataSource internal constructor(
                 checkoutError = e.message
                 throw e
             } finally {
-                if (!reservation.handedOff && checkout === reservation) releaseCheckout()
+                if (!handedOff) checkout = Checkout.IDLE
                 publishOwnership()
             }
         }
@@ -355,18 +336,12 @@ class PlayBillingDataSource internal constructor(
                 // Retry within the same deadline rather than erasing the newer purchase.
                 do {
                     val revision = ownershipRevision
-                    // Only a query started after this checkout UI returned may release it.
-                    // Neither callbacks nor inventory contents identify the originating checkout.
-                    val completedCheckout = checkout?.takeIf { it.handedOff && it.uiReturned }
                     val snapshot = queryPurchases()
                     val current = revision == ownershipRevision
                     if (current) {
                         purchases.clear()
                         purchases.putAll(snapshot.associateBy { it.purchaseToken })
                         ownershipKnown = true
-                        if (completedCheckout != null && checkout === completedCheckout) {
-                            releaseCheckout()
-                        }
                         publishOwnership()
                     }
                 } while (!current)
@@ -414,31 +389,19 @@ class PlayBillingDataSource internal constructor(
         }
     }
 
-    private fun releaseCheckout() {
-        checkout?.stopObserving?.invoke()
-        checkout = null
-    }
-
     private fun requireNoSubscription() {
         if (purchases.values.any { it.purchaseState == Purchase.PurchaseState.PENDING }) {
             throw BillingException(PENDING_ERROR)
         }
-        if (purchases.values.any { it.purchaseState == Purchase.PurchaseState.PURCHASED }) {
+        if (purchases.isNotEmpty()) {
             throw BillingException(billingError(BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED))
         }
     }
 
-    private suspend fun handlePurchaseUpdate(
-        result: BillingResult,
-        updated: List<Purchase>?,
-        checkoutAtReceipt: Long
-    ) {
-        Log.d(TAG, "Purchase update: response code ${result.responseCode}, count ${updated?.size ?: 0}")
-        val noNewCheckoutSinceReceipt = checkoutSequence == checkoutAtReceipt
-        // This only fences queued error changes, not callbacks from an older checkout.
-        // Play's package-scoped broadcasts can reach a replacement client after a newer launch.
-        // Ownership updates remain global; callbacks never release the checkout reservation.
-        if (!noNewCheckoutSinceReceipt && result.responseCode != BillingClient.BillingResponseCode.OK) return
+    private fun handlePurchaseUpdate(result: BillingResult, updated: List<Purchase>?) {
+        // Play provides no checkout ID; use its listener outcome, not activity lifecycle correlation.
+        // Unsolicited updates during preflight may change ownership but cannot release that guard.
+        if (checkout == Checkout.AWAITING_CALLBACK) checkout = Checkout.IDLE
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 ownershipRevision++
@@ -451,7 +414,7 @@ class PlayBillingDataSource internal constructor(
                         purchases[purchase.purchaseToken] = purchase
                     }
                 }
-                if (noNewCheckoutSinceReceipt) checkoutError = null
+                checkoutError = null
                 publishOwnership()
                 retryAcknowledgements()
                 scope.launch(dispatcher) { refreshPurchases() }
@@ -479,7 +442,7 @@ class PlayBillingDataSource internal constructor(
                 },
                 hasSuspendedSubscription = purchases.values.any { purchase -> purchase.isSuspended },
                 isReady = ownershipKnown && isConnected,
-                isProcessing = serviceWork > 0 || checkout != null
+                isProcessing = serviceWork > 0 || checkout != Checkout.IDLE
             )
         }
     }
@@ -497,7 +460,7 @@ class PlayBillingDataSource internal constructor(
 
     private suspend fun <T> storeOperation(operation: String, block: suspend () -> T): T {
         try {
-            return withTimeout(operationTimeoutMillis) { block() }
+            return withTimeout(operationTimeout) { block() }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "$operation timed out")

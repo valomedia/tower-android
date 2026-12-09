@@ -32,6 +32,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -57,6 +58,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.milliseconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], manifest = Config.NONE)
@@ -279,37 +281,29 @@ class PlayBillingPurchasesRobolectricTest {
 
         adapter.update(BillingResponseCode.USER_CANCELED)
         settle()
-        assertTrue(source.state.value.isProcessing)
-        completeCheckout()
         assertFalse(source.state.value.isProcessing)
         assertNull(source.state.value.error)
+        source.launchPurchase(activity, SubscriptionTier.MINI)
+        assertEquals(2, adapter.launches.size)
     }
 
     @Test
-    fun `refresh during checkout does not release its processing reservation`() = billingTest {
+    fun `missing callback stays reserved across empty owned pending and failed refreshes`() = billingTest {
         source.launchPurchase(activity, SubscriptionTier.MINI)
+        for (inventory in listOf(emptyList(), listOf(purchase(acknowledged = true)), listOf(purchase(pending = true)))) {
+            adapter.inventory = inventory
+            source.refreshPurchases()
+            assertTrue(source.state.value.isProcessing)
+            expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.BASIC) }
+        }
+        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
         source.refreshPurchases()
         assertTrue(source.state.value.isProcessing)
-        adapter.update(BillingResponseCode.USER_CANCELED)
-        settle()
-        assertTrue(source.state.value.isProcessing)
-        completeCheckout()
-        assertFalse(source.state.value.isProcessing)
+        assertEquals(1, adapter.launches.size)
     }
 
     @Test
-    fun `restore publishes ownership without releasing checkout before UI return`() = billingTest {
-        source.launchPurchase(activity, SubscriptionTier.MINI)
-        adapter.inventory = listOf(purchase(acknowledged = true))
-        source.refreshPurchases()
-        assertTrue(source.state.value.isProcessing)
-        assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
-        completeCheckout()
-        assertFalse(source.state.value.isProcessing)
-    }
-
-    @Test
-    fun `callbacks cannot release an active checkout regardless of outcome or inventory`() {
+    fun `listener completes checkout for every outcome even when reconciliation fails`() {
         val outcomes = listOf(
             BillingResponseCode.USER_CANCELED to emptyList(),
             BillingResponseCode.ERROR to emptyList(),
@@ -320,36 +314,45 @@ class PlayBillingPurchasesRobolectricTest {
         )
         for ((code, inventory) in outcomes) billingTest {
             source.launchPurchase(activity, SubscriptionTier.MINI)
-            adapter.inventory = inventory
+            adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
             adapter.update(code, inventory)
             settle()
-            assertTrue(source.state.value.isProcessing)
-            source.refreshPurchases()
-            assertTrue(source.state.value.isProcessing)
-            expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
-            assertEquals(1, adapter.launches.size)
-            completeCheckout()
             assertFalse(source.state.value.isProcessing)
+            adapter.query = { inventory }
+            source.refreshPurchases()
+            if (inventory.isEmpty()) {
+                source.launchPurchase(activity, SubscriptionTier.MINI)
+                assertEquals(2, adapter.launches.size)
+            } else {
+                expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
+                assertEquals(1, adapter.launches.size)
+            }
         }
     }
 
     @Test
-    fun `queued cancellation from before launch cannot cancel a newer checkout`() = billingTest {
+    fun `listener during preflight cannot release the double tap guard`() = billingTest {
+        val snapshot = CompletableDeferred<List<Purchase>>()
+        adapter.query = { snapshot.await() }
+        val launch = scope.launch { source.launchPurchase(activity, SubscriptionTier.MINI) }
+        settle()
         adapter.update(BillingResponseCode.USER_CANCELED)
-        source.launchPurchase(activity, SubscriptionTier.MINI)
         settle()
         assertTrue(source.state.value.isProcessing)
+        expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.BASIC) }
+        snapshot.complete(emptyList())
+        launch.join()
         assertEquals(1, adapter.launches.size)
-        assertNull(source.state.value.error)
+        assertTrue(source.state.value.isProcessing)
     }
 
     @Test
-    fun `queued error cannot replace the result of a newer failed launch`() = billingTest {
-        adapter.update(BillingResponseCode.ERROR)
-        adapter.products = emptyList()
-        val failure = expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
-        settle()
-        assertEquals(failure.message, source.state.value.error)
+    fun `listener delivered inside launch completes checkout without rearming it`() = billingTest(immediateCallbacks = true) {
+        adapter.onLaunch = { adapter.update(BillingResponseCode.USER_CANCELED) }
+        source.launchPurchase(activity, SubscriptionTier.MINI)
+        assertFalse(source.state.value.isProcessing)
+        source.launchPurchase(activity, SubscriptionTier.MINI)
+        assertEquals(2, adapter.launches.size)
         assertFalse(source.state.value.isProcessing)
     }
 
@@ -363,7 +366,7 @@ class PlayBillingPurchasesRobolectricTest {
     }
 
     @Test
-    fun `immediate errors release checkout but listener errors wait for UI return`() = billingTest {
+    fun `immediate and listener errors release checkout and expose recovery`() = billingTest {
         adapter.launchResult = result(BillingResponseCode.ERROR)
         expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
         assertFalse(source.state.value.isProcessing)
@@ -375,9 +378,6 @@ class PlayBillingPurchasesRobolectricTest {
         source.launchPurchase(activity, SubscriptionTier.MINI)
         adapter.update(BillingResponseCode.NETWORK_ERROR)
         settle()
-        assertTrue(source.state.value.isProcessing)
-        assertNotNull(source.state.value.error)
-        completeCheckout()
         assertFalse(source.state.value.isProcessing)
         assertNotNull(source.state.value.error)
     }
@@ -387,7 +387,6 @@ class PlayBillingPurchasesRobolectricTest {
         source.launchPurchase(activity, SubscriptionTier.MINI)
         adapter.update(BillingResponseCode.NETWORK_ERROR)
         settle()
-        completeCheckout()
         val checkoutError = source.state.value.error
         assertNotNull(checkoutError)
 
@@ -407,7 +406,6 @@ class PlayBillingPurchasesRobolectricTest {
         source.launchPurchase(activity, SubscriptionTier.MINI)
         adapter.update(BillingResponseCode.NETWORK_ERROR)
         settle()
-        completeCheckout()
         val checkoutError = source.state.value.error
         assertNotNull(checkoutError)
 
@@ -438,8 +436,6 @@ class PlayBillingPurchasesRobolectricTest {
 
         snapshot.complete(emptyList())
         refresh.join()
-        assertTrue(source.state.value.isProcessing)
-        completeCheckout()
 
         assertEquals(checkoutError, source.state.value.error)
         assertTrue(source.state.value.isReady)
@@ -456,8 +452,6 @@ class PlayBillingPurchasesRobolectricTest {
         assertEquals(billingError(BillingResponseCode.ITEM_ALREADY_OWNED), source.state.value.error)
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertEquals(2, adapter.purchaseQueries)
-        assertTrue(source.state.value.isProcessing)
-        completeCheckout()
         assertFalse(source.state.value.isProcessing)
     }
 
@@ -472,17 +466,6 @@ class PlayBillingPurchasesRobolectricTest {
             settle()
             assertNull(source.state.value.error)
         }
-    }
-
-    @Test
-    fun `queued purchase success cannot clear a newer failed launch`() = billingTest {
-        adapter.update(BillingResponseCode.OK, emptyList())
-        adapter.products = emptyList()
-        val failure = expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
-        settle()
-
-        assertEquals(failure.message, source.state.value.error)
-        assertFalse(source.state.value.isProcessing)
     }
 
     @Test
@@ -511,12 +494,12 @@ class PlayBillingPurchasesRobolectricTest {
     }
 
     @Test
-    fun `pending callback updates ownership before UI return and subsequent purchase is acknowledged`() = billingTest {
+    fun `pending callback completes checkout without entitlement and later purchase is acknowledged`() = billingTest {
         source.launchPurchase(activity, SubscriptionTier.MINI)
         adapter.inventory = listOf(purchase(pending = true))
         adapter.update(BillingResponseCode.OK, adapter.inventory)
         settle()
-        assertTrue(source.state.value.isProcessing)
+        assertFalse(source.state.value.isProcessing)
         assertTrue(source.state.value.hasPendingPurchase)
         assertNull(source.state.value.ownedTier)
         assertTrue(adapter.acknowledgements.isEmpty())
@@ -527,8 +510,6 @@ class PlayBillingPurchasesRobolectricTest {
         assertFalse(source.state.value.hasPendingPurchase)
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertEquals(1, adapter.acknowledgements.size)
-        assertTrue(source.state.value.isProcessing)
-        completeCheckout()
         assertFalse(source.state.value.isProcessing)
     }
 
@@ -776,8 +757,6 @@ class PlayBillingPurchasesRobolectricTest {
         assertEquals(1, adapter.launches.size)
         adapter.update(BillingResponseCode.USER_CANCELED)
         settle()
-        assertTrue(source.state.value.isProcessing)
-        completeCheckout()
         assertFalse(source.state.value.isProcessing)
     }
 
@@ -920,91 +899,57 @@ class PlayBillingPurchasesRobolectricTest {
     }
 
     @Test
-    fun `checkout remains reserved until UI return and successful reconciliation`() = billingTest {
-        source.launchPurchase(activity, SubscriptionTier.MINI)
-        source.refreshPurchases()
-        assertTrue(source.state.value.isProcessing)
-
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
-        checkoutObserver.onReturned?.invoke()
-        settle()
-        assertTrue(source.state.value.isProcessing)
-
-        adapter.query = { emptyList() }
-        source.refreshPurchases()
-        assertFalse(source.state.value.isProcessing)
-        source.launchPurchase(activity, SubscriptionTier.MINI)
-        assertEquals(2, adapter.launches.size)
-    }
-
-    @Test
-    fun `UI return reconciles checkout even when its client remains connected`() = billingTest {
-        source.launchPurchase(activity, SubscriptionTier.MINI)
-        completeCheckout()
-        assertFalse(source.state.value.isProcessing)
-        assertEquals(2, adapter.purchaseQueries)
-    }
-
-    @Test
-    fun `query begun before checkout return cannot release its reservation`() {
-        val inventories = listOf(emptyList(), listOf(purchase(acknowledged = true)), listOf(purchase(pending = true)))
-        for (inventory in inventories) billingTest {
-            source.launchPurchase(activity, SubscriptionTier.MINI)
-            val oldSnapshot = CompletableDeferred<List<Purchase>>()
-            adapter.query = { oldSnapshot.await() }
-            val refresh = scope.launch { source.refreshPurchases() }
-            settle()
-            checkoutObserver.onReturned!!()
-            settle()
-            // Even nonempty inventory is insufficient if its query began before UI return.
-            adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
-            oldSnapshot.complete(inventory)
-            refresh.join()
-            settle()
-            assertTrue(source.state.value.isProcessing)
-            adapter.query = { inventory }
-            source.refreshPurchases()
-            assertFalse(source.state.value.isProcessing)
-        }
-    }
-
-    @Test
-    fun `purchase update invalidates post-return reconciliation without releasing checkout`() = billingTest {
-        source.launchPurchase(activity, SubscriptionTier.MINI)
-        val oldSnapshot = CompletableDeferred<List<Purchase>>()
-        adapter.query = { oldSnapshot.await() }
-        checkoutObserver.onReturned!!()
+    fun `ownership arriving during fresh product lookup prevents launch`() = billingTest {
+        val products = CompletableDeferred<List<ProductDetails>>()
+        adapter.productQuery = { products.await() }
+        val launch = scope.async { expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) } }
         settle()
         adapter.inventory = listOf(purchase(acknowledged = true))
         adapter.update(BillingResponseCode.OK, adapter.inventory)
         settle()
-        assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
-        assertTrue(source.state.value.isProcessing)
-
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
-        oldSnapshot.complete(emptyList())
+        products.complete(adapter.products)
+        launch.await()
         settle()
+        assertTrue(adapter.launches.isEmpty())
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
-        assertTrue(source.state.value.isProcessing)
-        assertFalse(source.state.value.isReady)
-
-        adapter.query = { adapter.inventory }
-        source.refreshPurchases()
         assertFalse(source.state.value.isProcessing)
-        assertTrue(source.state.value.isReady)
     }
 
     @Test
-    fun `late UI return cannot release a newer checkout`() = billingTest {
+    fun `missing callback survives reconnection and only a new process store resets it`() = billingTest {
         source.launchPurchase(activity, SubscriptionTier.MINI)
-        val oldReturn = checkoutObserver.onReturned!!
-        adapter.update(BillingResponseCode.USER_CANCELED)
-        completeCheckout()
-        source.launchPurchase(activity, SubscriptionTier.MINI)
-        oldReturn()
+        adapter.disconnect()
         settle()
         source.refreshPurchases()
         assertTrue(source.state.value.isProcessing)
+        expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
+        val restartedClient = TestBillingClient(scope).apply { products = listOf(product()) }
+        val restarted = PlayBillingDataSource(
+            { listener -> restartedClient.apply { purchasesListener = listener } },
+            scope,
+            scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
+        )
+        restarted.refreshPurchases()
+        assertFalse(restarted.state.value.isProcessing)
+        restarted.launchPurchase(activity, SubscriptionTier.MINI)
+        assertEquals(1, restartedClient.launches.size)
+    }
+
+    @Test
+    fun `inventory timeout does not lose the listener that completes checkout`() = billingTest(timeout = 50) {
+        source.launchPurchase(activity, SubscriptionTier.MINI)
+        adapter.answerPurchases = false
+        source.refreshPurchases()
+        assertTrue(source.state.value.isProcessing)
+        assertNotNull(source.state.value.error)
+        assertEquals(0, adapter.ends)
+        adapter.update(BillingResponseCode.USER_CANCELED)
+        settle()
+        assertFalse(source.state.value.isProcessing)
+        adapter.answerPurchases = true
+        source.launchPurchase(activity, SubscriptionTier.MINI)
+        assertEquals(2, adapter.launches.size)
+        assertNull(source.state.value.error)
     }
 
     @Test
@@ -1031,43 +976,32 @@ private class Fixture(
     val source: PlayBillingDataSource,
     private val clients: List<TestBillingClient>,
     val scope: CoroutineScope,
-    val activity: Activity,
-    val checkoutObserver: FakeCheckoutReturnObserver
+    val activity: Activity
 ) {
     val adapter: TestBillingClient get() = clients.last()
-
-    suspend fun completeCheckout() {
-        checkoutObserver.onReturned!!()
-        settle()
-    }
 }
 
-private class FakeCheckoutReturnObserver : CheckoutReturnObserver {
-    var onReturned: (() -> Unit)? = null
-    override fun observe(host: Activity, onReturned: () -> Unit): () -> Unit {
-        this.onReturned = onReturned
-        return { this.onReturned = null }
-    }
-}
-
-private fun billingTest(timeout: Long = 2_000, block: suspend Fixture.() -> Unit) = runBlocking {
-    val dispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
+private fun billingTest(
+    timeout: Long = 2_000,
+    immediateCallbacks: Boolean = false,
+    block: suspend Fixture.() -> Unit
+) = runBlocking {
+    val dispatcher = if (immediateCallbacks) Dispatchers.Unconfined
+        else coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
     val job = SupervisorJob()
     val scope = CoroutineScope(job + dispatcher)
     val clients = mutableListOf<TestBillingClient>()
-    val observer = FakeCheckoutReturnObserver()
     val source = PlayBillingDataSource(
         { listener ->
             TestBillingClient(scope).apply {
                 purchasesListener = listener
                 products = listOf(product())
             }.also { clients += it }
-        }, scope, dispatcher,
-        observer, timeout
+        }, scope, dispatcher, timeout.milliseconds
     )
     val controller = Robolectric.buildActivity(Activity::class.java).setup()
     try {
-        withTimeout(10_000) { Fixture(source, clients, scope, controller.get(), observer).block() }
+        withTimeout(10_000) { Fixture(source, clients, scope, controller.get()).block() }
     } finally {
         job.cancelAndJoin()
         controller.pause().stop().destroy()

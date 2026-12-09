@@ -44,7 +44,8 @@ interface BillingDataSource {
 
     /**
      * Hand a new subscription purchase to Google Play.
-     * Returns after launch, not after checkout; observe [state] for the outcome.
+     * Returns after launch, not after checkout; observe [state] for the listener outcome.
+     * Without a listener callback, checkout stays reserved until process restart, even after refresh.
      * Existing (including suspended) or pending subscriptions cannot be replaced through this API.
      * Launch failures are published through [state] before throwing [BillingException].
      */

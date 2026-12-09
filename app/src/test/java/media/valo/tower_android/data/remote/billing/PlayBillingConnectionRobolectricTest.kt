@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.time.Duration.Companion.milliseconds
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], manifest = Config.NONE)
@@ -191,7 +192,6 @@ private class ConnectionFixture(scope: CoroutineScope) {
         },
         scope,
         scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
-        CheckoutReturnObserver { _, _ -> {} },
-        operationTimeoutMillis = 100
+        operationTimeout = 100.milliseconds
     )
 }
