@@ -23,6 +23,9 @@ package media.valo.tower_android.model
 //  Tower_Android
 //
 
+/** Full 24-hour days after the first connected call. */
+const val TRIAL_DURATION_DAYS = 10
+
 internal const val TRIAL_DAY_MILLIS = 24 * 60 * 60 * 1_000L
 internal const val TRIAL_DURATION_MILLIS = TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS
 

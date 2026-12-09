@@ -30,15 +30,25 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
-import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
+import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
@@ -62,11 +72,6 @@ import org.robolectric.annotation.Config
 //  PricingScreenRobolectricTest.kt
 //  Tower_Android
 //
-
-/**
- * When the trial behind the screen started, in epoch milliseconds.
- */
-private const val TRIAL_STARTED_AT = 1_700_000_000_000L
 
 /**
  * The offers the store answers with when it can be reached.
@@ -105,12 +110,16 @@ class PricingScreenRobolectricTest {
     /**
      * The settings behind the screen, with the trial started and the notice still owed.
      */
-    private val clock = FakeTrialClock(TRIAL_STARTED_AT)
+    private val trialStartedAt = System.currentTimeMillis()
     private val settingsRepository = SettingsRepository(
-        FakeSettingsDataSource(), clock
-    ).apply {
-        runBlocking { startTrialIfNeeded(now = TRIAL_STARTED_AT) }
+        FakeSettingsDataSource(trialStartedAt = trialStartedAt)
+    )
+    private val lifecycleOwner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this).apply {
+            currentState = Lifecycle.State.RESUMED
+        }
     }
+    private var visible by mutableStateOf(true)
 
     /**
      * Stands in for the app scope.
@@ -148,12 +157,16 @@ class PricingScreenRobolectricTest {
         )
         viewModelStore.put("pricing", viewModel)
         composeTestRule.setContent {
-            PricingScreen(
-                isTrialJustStarted = isTrialJustStarted,
-                modifier = Modifier.fillMaxSize(),
-                viewModel = viewModel,
-                onContinue = onContinue
-            )
+            if (visible) {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    PricingScreen(
+                        isTrialJustStarted = isTrialJustStarted,
+                        modifier = Modifier.fillMaxSize(),
+                        viewModel = viewModel,
+                        onContinue = onContinue
+                    )
+                }
+            }
         }
         composeTestRule.waitForIdle()
         return viewModel
@@ -262,29 +275,30 @@ class PricingScreenRobolectricTest {
 
     @Test
     fun `buy stays enabled before during and after trial`() {
-        val settings = SettingsRepository(FakeSettingsDataSource(), clock)
-        showPricing(offers, settings = settings)
+        val startedAt = MutableStateFlow<Long?>(null)
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = startedAt
+        }
+        showPricing(offers, settings = SettingsRepository(settings))
         assertAllPurchasesEnabled()
 
-        composeTestRule.runOnIdle {
-            runBlocking { settings.startTrialIfNeeded(TRIAL_STARTED_AT) }
-        }
+        composeTestRule.runOnIdle { startedAt.value = trialStartedAt }
         assertAllPurchasesEnabled()
         composeTestRule.onNodeWithText("Deine Testphase läuft noch $TRIAL_DURATION_DAYS Tage.")
             .performScrollTo().assertIsDisplayed()
 
-        composeTestRule.runOnIdle {
-            clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS)
-        }
+        composeTestRule.runOnIdle { startedAt.value = 0L }
         assertAllPurchasesEnabled()
         composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.")
             .performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `menu entry shows live remaining days including singular`() {
-        clock.advanceTo(TRIAL_STARTED_AT + (TRIAL_DURATION_DAYS - 1) * TRIAL_DAY_MILLIS)
-        showPricing(offers)
+    fun `menu entry shows current remaining days including singular`() {
+        val settings = SettingsRepository(FakeSettingsDataSource(
+            trialStartedAt = trialStartedAt - (TRIAL_DURATION_DAYS - 1) * TRIAL_DAY_MILLIS
+        ))
+        showPricing(offers, settings = settings)
 
         composeTestRule.onNodeWithText("Deine Testphase läuft noch 1 Tag.")
             .performScrollTo().assertIsDisplayed()
@@ -292,8 +306,8 @@ class PricingScreenRobolectricTest {
 
     @Test
     fun `restored start argument cannot announce an expired trial`() {
-        clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS)
-        showPricing(offers, isTrialJustStarted = true)
+        val settings = SettingsRepository(FakeSettingsDataSource(trialStartedAt = 0L))
+        showPricing(offers, isTrialJustStarted = true, settings = settings)
 
         composeTestRule.onNodeWithText("Testphase hat begonnen", substring = true).assertDoesNotExist()
         composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.")
@@ -302,23 +316,54 @@ class PricingScreenRobolectricTest {
 
     @Test
     fun `free choice works offline calls navigation and acknowledges expiry without a purchase`() {
-        clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS)
+        val settings = SettingsRepository(FakeSettingsDataSource(trialStartedAt = 0L))
         val billing = FakeBillingDataSource(offers = null).apply { refreshError = "Offline" }
         var continued = false
-        showPricing(null, billing = billing, onContinue = { continued = true })
+        showPricing(null, billing = billing, settings = settings, onContinue = { continued = true })
 
         composeTestRule.onNodeWithText("Kostenlos weiter nutzen")
             .performScrollTo().assertIsEnabled().performClick()
 
         composeTestRule.runOnIdle {
             assertTrue(continued)
-            assertTrue(runBlocking { settingsRepository.trialExpiryNoticeSeenFlow.first() })
+            assertTrue(runBlocking { settings.trialExpiryNoticeSeenFlow.first() })
             assertTrue(billing.launchedTiers.isEmpty())
             assertEquals(1, billing.refreshCount)
         }
         for (tier in SubscriptionTier.entries) {
             composeTestRule.onNodeWithText("${tier.title} abonnieren").assertIsNotEnabled()
         }
+    }
+
+    @Test
+    fun `foreground and screen reentry refresh the same view model without querying billing`() {
+        var startedAt = trialStartedAt
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow { emit(startedAt) }
+        }
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing, settings = SettingsRepository(settings))
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.")
+            .performScrollTo().assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            lifecycleOwner.lifecycle.currentState = Lifecycle.State.CREATED
+            startedAt = trialStartedAt - 9 * TRIAL_DAY_MILLIS
+        }
+        composeTestRule.runOnIdle {
+            lifecycleOwner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 1 Tag.")
+            .performScrollTo().assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            visible = false
+            startedAt = 0L
+        }
+        composeTestRule.runOnIdle { visible = true }
+        composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.")
+            .performScrollTo().assertIsDisplayed()
+        assertEquals(1, billing.refreshCount)
     }
 
     @Test

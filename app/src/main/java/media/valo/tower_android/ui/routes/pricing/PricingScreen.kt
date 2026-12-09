@@ -58,6 +58,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import kotlinx.coroutines.Job
@@ -102,6 +103,11 @@ fun PricingScreen(
     val trial = viewModel.trialState
     val showTrialNotice = isTrialJustStarted && (trial?.remainingDays ?: 0) > 0
 
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.refreshTrial()
+        }
+    }
     LaunchedEffect(viewModel, showTrialNotice) {
         if (showTrialNotice) viewModel.markTrialNoticeSeen()
     }

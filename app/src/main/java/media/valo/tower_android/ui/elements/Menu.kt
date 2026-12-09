@@ -103,7 +103,13 @@ fun Menu(
             launch { viewModel.userIdFlow.collect { userId = it ?: "" } }
             launch { viewModel.firstNameFlow.collect { firstName = it ?: "" } }
             launch { viewModel.lastNameFlow.collect { lastName = it ?: "" } }
-            launch { viewModel.subscriptionBadgeFlow.collect { badgeLabel = it } }
+        }
+    }
+    LaunchedEffect(viewModel, lifecycleOwner, drawerState.isOpen) {
+        if (drawerState.isOpen) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.subscriptionBadgeFlow.collect { badgeLabel = it }
+            }
         }
     }
 

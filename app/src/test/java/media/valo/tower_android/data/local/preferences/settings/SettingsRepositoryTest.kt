@@ -18,21 +18,17 @@
 
 package media.valo.tower_android.data.local.preferences.settings
 
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import media.valo.tower_android.FakeSettingsDataSource
-import media.valo.tower_android.model.SubscriptionStatus
 import media.valo.tower_android.model.TRIAL_DAY_MILLIS
 import media.valo.tower_android.model.TRIAL_DURATION_MILLIS
 import media.valo.tower_android.model.TrialState
@@ -41,8 +37,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import java.io.IOException
 import org.junit.Test
+import java.io.IOException
 
 //
 //  SettingsRepositoryTest.kt
@@ -50,129 +46,65 @@ import org.junit.Test
 //
 
 private const val TRIAL_STARTED_AT = 1_700_000_000_000L
-private const val ONE_DAY_LATER = TRIAL_STARTED_AT + 24 * 60 * 60 * 1_000L
+private const val ONE_DAY_LATER = TRIAL_STARTED_AT + TRIAL_DAY_MILLIS
 
-/**
- * Tests for how the settings repository starts the trial and derives the subscription status and
- * the trial notice from it.
- */
 class SettingsRepositoryTest {
-
-    private val clock = FakeTrialClock(TRIAL_STARTED_AT)
     private val dataSource = FakeSettingsDataSource()
-    private val repository = SettingsRepository(dataSource, clock)
+    private val repository = SettingsRepository(dataSource)
 
     @Test
-    fun `puts the user on nothing before the trial has started`() = runBlocking {
+    fun `trial is unstarted until the first connected call`() = runBlocking {
         assertNull(repository.getTrialStartedAt())
-        assertEquals(SubscriptionStatus.NONE, repository.subscriptionStatusFlow.first())
-        assertNull(repository.trialStateFlow.first().remainingDays)
-        assertFalse(repository.trialStateFlow.first().isExpired)
-        assertEquals(0, clock.waits)
+        assertNull(repository.getTrialState(TRIAL_STARTED_AT).remainingDays)
+        assertFalse(repository.isTrialNoticePending(TRIAL_STARTED_AT))
+        repository.startTrialIfNeeded(TRIAL_STARTED_AT)
+        assertEquals(TRIAL_STARTED_AT, repository.getTrialStartedAt())
+        assertEquals(10, repository.getTrialState(TRIAL_STARTED_AT).remainingDays)
     }
 
     @Test
-    fun `starts the trial with the first call`() = runBlocking {
-        repository.startTrialIfNeeded(now = TRIAL_STARTED_AT)
-
+    fun `later calls never replace the recorded start`() = runBlocking {
+        repository.startTrialIfNeeded(TRIAL_STARTED_AT)
+        repository.startTrialIfNeeded(ONE_DAY_LATER)
+        repository.startTrialIfNeeded(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS)
         assertEquals(TRIAL_STARTED_AT, repository.getTrialStartedAt())
     }
 
     @Test
-    fun `does not restart the trial with a later call`() = runBlocking {
-        repository.startTrialIfNeeded(now = TRIAL_STARTED_AT)
-        repository.startTrialIfNeeded(now = ONE_DAY_LATER)
-
-        assertEquals(TRIAL_STARTED_AT, repository.getTrialStartedAt())
-    }
-
-    @Test
-    fun `puts the user on the trial once it has started`() = runBlocking {
-        repository.startTrialIfNeeded(now = TRIAL_STARTED_AT)
-
-        assertEquals(SubscriptionStatus.TRIAL, repository.subscriptionStatusFlow.first())
-        assertEquals(10, repository.trialStateFlow.first().remainingDays)
-    }
-
-    @Test
-    fun `owes no trial notice before the trial has started`() = runBlocking {
-        assertFalse(repository.isTrialNoticePending())
-    }
-
-    @Test
-    fun `owes the trial notice from the start of the trial until it has been seen`() = runBlocking {
-        repository.startTrialIfNeeded(now = TRIAL_STARTED_AT)
-        assertTrue(repository.isTrialNoticePending())
-
+    fun `trial notice is owed while active until seen`() = runBlocking {
+        repository.startTrialIfNeeded(TRIAL_STARTED_AT)
+        assertTrue(repository.isTrialNoticePending(TRIAL_STARTED_AT))
         repository.markTrialNoticeSeen()
-        assertFalse(repository.isTrialNoticePending())
+        assertFalse(repository.isTrialNoticePending(TRIAL_STARTED_AT))
+        repository.startTrialIfNeeded(ONE_DAY_LATER)
+        assertFalse(repository.isTrialNoticePending(ONE_DAY_LATER))
     }
 
     @Test
-    fun `keeps the trial notice seen across later calls`() = runBlocking {
-        repository.startTrialIfNeeded(now = TRIAL_STARTED_AT)
-        repository.markTrialNoticeSeen()
-
-        repository.startTrialIfNeeded(now = ONE_DAY_LATER)
-
-        assertFalse(repository.isTrialNoticePending())
-    }
-
-    @Test
-    fun `rounds remaining days up at every exact day boundary`() = runBlocking {
+    fun `snapshots round remaining days up at every boundary`() = runBlocking {
         repository.startTrialIfNeeded(TRIAL_STARTED_AT)
         for (day in 1..10) {
-            clock.advanceTo(TRIAL_STARTED_AT + day * TRIAL_DAY_MILLIS - 1)
-            assertEquals(11 - day, repository.trialStateFlow.first().remainingDays)
-            clock.advanceTo(TRIAL_STARTED_AT + day * TRIAL_DAY_MILLIS)
-            assertEquals(10 - day, repository.trialStateFlow.first().remainingDays)
+            val boundary = TRIAL_STARTED_AT + day * TRIAL_DAY_MILLIS
+            assertEquals(11 - day, repository.getTrialState(boundary - 1).remainingDays)
+            assertEquals(10 - day, repository.getTrialState(boundary).remainingDays)
         }
-        assertTrue(repository.trialStateFlow.first().isExpired)
-        assertEquals(SubscriptionStatus.EXPIRED, repository.subscriptionStatusFlow.first())
-        clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS + 1)
-        assertEquals(0, repository.trialStateFlow.first().remainingDays)
+        assertTrue(repository.getTrialState(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS).isExpired)
+        assertEquals(0, repository.getTrialState(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS + 1).remainingDays)
     }
 
     @Test
-    fun `emits every day and exact expiry with time alone then stops waiting`() = runBlocking {
-        withTimeout(5_000) {
-            repository.startTrialIfNeeded(TRIAL_STARTED_AT)
-            val states = Channel<TrialState>(Channel.UNLIMITED)
-            val collection = launch(start = CoroutineStart.UNDISPATCHED) {
-                repository.trialStateFlow.collect { states.send(it) }
-            }
-            try {
-                assertEquals(10, states.receive().remainingDays)
-                for (day in 1..10) {
-                    clock.advanceTo(TRIAL_STARTED_AT + day * TRIAL_DAY_MILLIS - 1)
-                    yield()
-                    assertTrue(states.tryReceive().isFailure)
-                    clock.advanceTo(TRIAL_STARTED_AT + day * TRIAL_DAY_MILLIS)
-                    assertEquals(10 - day, states.receive().remainingDays)
-                }
-                assertEquals(10, clock.waits)
-                clock.advanceTo(TRIAL_STARTED_AT + 100 * TRIAL_DAY_MILLIS)
-                yield()
-                assertTrue(states.tryReceive().isFailure)
-                assertEquals(10, clock.waits)
-            } finally {
-                collection.cancelAndJoin()
-            }
-        }
-    }
-
-    @Test
-    fun `a collector waiting for the first call starts its countdown when connected`() = runBlocking {
+    fun `timestamp changes emit snapshots without starting a countdown`() = runBlocking {
         withTimeout(5_000) {
             val states = Channel<TrialState>(Channel.UNLIMITED)
             val collection = launch { repository.trialStateFlow.collect { states.send(it) } }
             try {
                 assertNull(states.receive().remainingDays)
-                assertEquals(0, clock.waits)
-                repository.startTrialIfNeeded(TRIAL_STARTED_AT)
+                repository.startTrialIfNeeded(System.currentTimeMillis())
                 assertEquals(10, states.receive().remainingDays)
-                clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS)
-                assertTrue(states.receive().isExpired)
+                val startedAt = repository.getTrialStartedAt()!!
+                assertTrue(repository.getTrialState(startedAt + TRIAL_DURATION_MILLIS).isExpired)
+                assertTrue(states.tryReceive().isFailure)
+                assertEquals(10, repository.getTrialState(startedAt).remainingDays)
             } finally {
                 collection.cancelAndJoin()
             }
@@ -180,32 +112,33 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `suppresses stale unseen start notice at exact expiry`() = runBlocking {
-        repository.startTrialIfNeeded(TRIAL_STARTED_AT)
-        clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS - 1)
-        assertTrue(repository.isTrialNoticePending())
-        clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS)
-        assertFalse(repository.isTrialNoticePending())
-        repository.startTrialIfNeeded(clock.now())
-        assertEquals(TRIAL_STARTED_AT, repository.getTrialStartedAt())
+    fun `default snapshot uses current time`() = runBlocking {
+        repository.startTrialIfNeeded(System.currentTimeMillis() - 3 * TRIAL_DAY_MILLIS)
+        assertEquals(7, repository.getTrialState().remainingDays)
     }
 
     @Test
-    fun `expiry notice is independent of start notice and survives repository recreation`() = runBlocking {
+    fun `suppresses unseen start notice at exact expiry`() = runBlocking {
+        repository.startTrialIfNeeded(TRIAL_STARTED_AT)
+        assertTrue(repository.isTrialNoticePending(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS - 1))
+        assertFalse(repository.isTrialNoticePending(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS))
+    }
+
+    @Test
+    fun `expiry acknowledgement is independent and survives repository recreation`() = runBlocking {
         assertFalse(repository.trialExpiryNoticeSeenFlow.first())
         repository.startTrialIfNeeded(TRIAL_STARTED_AT)
         repository.markTrialNoticeSeen()
         assertFalse(repository.trialExpiryNoticeSeenFlow.first())
         repository.markTrialExpiryNoticeSeen()
-        assertTrue(SettingsRepository(dataSource, clock).trialExpiryNoticeSeenFlow.first())
+        assertTrue(SettingsRepository(dataSource).trialExpiryNoticeSeenFlow.first())
     }
 
     @Test
-    fun `concurrent repositories cannot replace the first recorded start`() = runBlocking {
-        val starts = (0L..30L).map { offset ->
-            async { SettingsRepository(dataSource, clock).startTrialIfNeeded(TRIAL_STARTED_AT + offset) }
-        }
-        starts.awaitAll()
+    fun `concurrent repositories cannot replace the first start`() = runBlocking {
+        (0L..30L).map { offset ->
+            async { SettingsRepository(dataSource).startTrialIfNeeded(TRIAL_STARTED_AT + offset) }
+        }.awaitAll()
         val recorded = repository.getTrialStartedAt()!!
         assertTrue(recorded in TRIAL_STARTED_AT..TRIAL_STARTED_AT + 30)
         repository.startTrialIfNeeded(ONE_DAY_LATER)
@@ -213,26 +146,29 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `future recorded timestamp is preserved with days capped at ten`() = runBlocking {
-        val future = SettingsRepository(
-            FakeSettingsDataSource(trialStartedAt = ONE_DAY_LATER), clock
-        )
-        assertEquals(10, future.trialStateFlow.first().remainingDays)
+    fun `future timestamp is preserved with remaining days capped at ten`() = runBlocking {
+        val future = SettingsRepository(FakeSettingsDataSource(trialStartedAt = ONE_DAY_LATER))
+        assertEquals(10, future.getTrialState(TRIAL_STARTED_AT).remainingDays)
         future.startTrialIfNeeded(TRIAL_STARTED_AT)
         assertEquals(ONE_DAY_LATER, future.getTrialStartedAt())
     }
 
     @Test
-    fun `does not invent trial state when storage cannot be read`() = runBlocking {
+    fun `unreadable storage propagates from snapshots and flows`() = runBlocking {
         val broken = object : SettingsDataSource by dataSource {
             override val trialStartedAtFlow: Flow<Long?> = flow { throw IOException("unreadable") }
         }
-        try {
-            SettingsRepository(broken, clock).trialStateFlow.first()
-            fail("An unreadable trial must not emit a fabricated state")
-        } catch (_: IOException) {
-            // The caller owns error presentation, not a fabricated trial entitlement.
+        val repository = SettingsRepository(broken)
+        for (read in listOf<suspend () -> TrialState>(
+            { repository.getTrialState(TRIAL_STARTED_AT) },
+            { repository.trialStateFlow.first() }
+        )) {
+            try {
+                read()
+                fail("Unreadable storage must not fabricate trial state")
+            } catch (_: IOException) {
+                // The caller handles storage failure.
+            }
         }
     }
-
 }

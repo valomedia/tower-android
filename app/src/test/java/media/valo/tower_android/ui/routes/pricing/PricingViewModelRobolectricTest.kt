@@ -34,7 +34,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
-import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingDataSource
@@ -58,7 +57,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 
-private const val NOW = 1_700_000_000_000L
+private val NOW get() = System.currentTimeMillis()
 private val testOffers = SubscriptionTier.entries.map {
     SubscriptionOffer(it, it.title, "Beschreibung", "9,99 €")
 }
@@ -69,7 +68,6 @@ class PricingViewModelRobolectricTest {
     private val appScope = CoroutineScope(Dispatchers.Unconfined)
     private val screenScope = CoroutineScope(Dispatchers.Unconfined)
     private val store = ViewModelStore()
-    private val clock = FakeTrialClock(NOW)
 
     @After
     fun tearDown() {
@@ -82,7 +80,7 @@ class PricingViewModelRobolectricTest {
         billing: BillingDataSource = FakeBillingDataSource(testOffers),
         settings: SettingsDataSource = FakeSettingsDataSource()
     ): PricingViewModel = PricingViewModel(
-        BillingRepository(billing), SettingsRepository(settings, clock), appScope
+        BillingRepository(billing), SettingsRepository(settings), appScope
     ).also {
         store.put("pricing", it)
         idle()
@@ -161,7 +159,7 @@ class PricingViewModelRobolectricTest {
         val fake = FakeBillingDataSource(testOffers)
         val vm = createViewModel(fake)
         val reminder = TrialExpiryViewModel(
-            SettingsRepository(FakeSettingsDataSource(), clock), BillingRepository(fake), appScope
+            SettingsRepository(FakeSettingsDataSource()), BillingRepository(fake), appScope
         )
         store.put("reminder", reminder)
         fake.setState(fake.state.value.copy(error = "Der Kauf ist fehlgeschlagen."))
@@ -325,14 +323,17 @@ class PricingViewModelRobolectricTest {
     }
 
     @Test
-    fun `countdown reflects elapsed days on entry and expiry without billing effects`() {
+    fun `trial refresh reads a fresh snapshot without billing effects`() {
         val billing = FakeBillingDataSource(testOffers)
-        val settings = FakeSettingsDataSource(trialStartedAt = NOW)
-        clock.advanceTo(NOW + 3 * TRIAL_DAY_MILLIS)
+        var startedAt = NOW - 3 * TRIAL_DAY_MILLIS
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow { emit(startedAt) }
+        }
         val vm = createViewModel(billing, settings)
         assertEquals(TRIAL_DURATION_DAYS - 3, vm.trialState?.remainingDays)
 
-        clock.advanceTo(NOW + TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS)
+        startedAt = NOW - TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS
+        vm.refreshTrial()
         idle()
         assertEquals(0, vm.trialState?.remainingDays)
         vm.markTrialNoticeSeen()

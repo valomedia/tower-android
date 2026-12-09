@@ -26,17 +26,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
-import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
-import media.valo.tower_android.model.TRIAL_DURATION_MILLIS
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,7 +50,6 @@ import java.io.IOException
 class TrialExpiryViewModelRobolectricTest {
     private val appScope = CoroutineScope(Dispatchers.Unconfined)
     private val store = ViewModelStore()
-    private val clock = FakeTrialClock(NOW)
     private val billing = FakeBillingDataSource()
 
     @After
@@ -64,7 +60,7 @@ class TrialExpiryViewModelRobolectricTest {
 
     private fun viewModel(
         settings: SettingsDataSource = FakeSettingsDataSource(trialStartedAt = 0L)
-    ) = TrialExpiryViewModel(SettingsRepository(settings, clock), BillingRepository(billing), appScope)
+    ) = TrialExpiryViewModel(SettingsRepository(settings), BillingRepository(billing), appScope)
         .also { store.put("expiry", it) }
 
     @Test
@@ -74,16 +70,9 @@ class TrialExpiryViewModelRobolectricTest {
     }
 
     @Test
-    fun `expiry is emitted without needing another call or preference write`() = runBlocking {
-        val vm = viewModel(FakeSettingsDataSource(trialStartedAt = NOW))
-        val emissions = mutableListOf<Boolean>()
-        val collector = appScope.launch { vm.showNotice.collect { emissions += it } }
-        assertFalse(emissions.last())
-
-        clock.advanceTo(NOW + TRIAL_DURATION_MILLIS)
-
-        assertTrue(emissions.last())
-        collector.cancel()
+    fun `active trials do not show the expiry reminder`() = runBlocking {
+        val vm = viewModel(FakeSettingsDataSource(trialStartedAt = System.currentTimeMillis()))
+        assertFalse(vm.showNotice.first())
     }
 
     @Test
@@ -115,7 +104,7 @@ class TrialExpiryViewModelRobolectricTest {
         vm.dismissNotice()
         assertFalse(vm.showNotice.first())
         assertFalse(viewModel(settings).showNotice.first())
-        assertTrue(SettingsRepository(settings, clock).trialExpiryNoticeSeenFlow.first())
+        assertTrue(SettingsRepository(settings).trialExpiryNoticeSeenFlow.first())
         assertEquals(emptyList<SubscriptionTier>(), billing.launchedTiers)
     }
 
@@ -153,5 +142,3 @@ class TrialExpiryViewModelRobolectricTest {
         assertEquals(2, billing.refreshCount)
     }
 }
-
-private const val NOW = 1_700_000_000_000L

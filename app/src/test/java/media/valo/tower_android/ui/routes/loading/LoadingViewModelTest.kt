@@ -27,7 +27,6 @@ import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.FakeTowerDataSource
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
-import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import java.io.IOException
@@ -47,7 +46,7 @@ import org.junit.Test
 
 private const val SCHEDULE = "Montag bis Freitag von 8 bis 12 und von 13 bis 17 Uhr."
 private const val OLDER_VERSION = "0.0.1"
-private const val TRIAL_STARTED_AT = 1_700_000_000_000L
+private val TRIAL_STARTED_AT get() = System.currentTimeMillis()
 
 /**
  * Tests for the startup checks in `LoadingViewModel`.
@@ -56,9 +55,7 @@ class LoadingViewModelTest {
 
     private val towerDataSource = FakeTowerDataSource()
     private val profileDataSource = FakeProfileDataSource()
-    private val settingsRepository = SettingsRepository(
-        FakeSettingsDataSource(), FakeTrialClock(TRIAL_STARTED_AT)
-    )
+    private val settingsRepository = SettingsRepository(FakeSettingsDataSource())
 
     /**
      * Build a `LoadingViewModel` on top of the fakes.

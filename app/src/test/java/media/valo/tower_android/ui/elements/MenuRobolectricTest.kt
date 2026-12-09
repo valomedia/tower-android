@@ -19,7 +19,13 @@
 package media.valo.tower_android.ui.elements
 
 import android.app.Application
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -41,7 +47,6 @@ import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.data.local.preferences.PreferencesManager
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
-import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.remote.billing.BillingRepository
@@ -66,11 +71,6 @@ import java.io.IOException
 //
 
 /**
- * When the trial behind the menu started, in epoch milliseconds.
- */
-private const val TRIAL_STARTED_AT = 1_700_000_000_000L
-
-/**
  * Tests for what the menu says about the user's subscription, and where it leads.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -80,13 +80,15 @@ class MenuRobolectricTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    /**
-     * The settings behind the menu, with no call made yet.
-     */
-    private val clock = FakeTrialClock(TRIAL_STARTED_AT)
+    private val trialStartedAt = System.currentTimeMillis()
     private val billing = FakeBillingDataSource()
-    private val settingsRepository = SettingsRepository(FakeSettingsDataSource(), clock)
-
+    private val settingsRepository = SettingsRepository(FakeSettingsDataSource())
+    private val lifecycleOwner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this).apply {
+            currentState = Lifecycle.State.RESUMED
+        }
+    }
+    private lateinit var drawerState: DrawerState
     private lateinit var navController: NavHostController
 
     /**
@@ -109,11 +111,14 @@ class MenuRobolectricTest {
                 composable<HomeScreen> { }
                 composable<PricingScreen> { }
             }
-            Menu(
-                viewModel = viewModel,
-                navController = navController,
-                drawerState = rememberDrawerState(initialValue = DrawerValue.Open)
-            )
+            drawerState = rememberDrawerState(initialValue = DrawerValue.Open)
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                Menu(
+                    viewModel = viewModel,
+                    navController = navController,
+                    drawerState = drawerState
+                )
+            }
         }
         composeTestRule.waitForIdle()
     }
@@ -127,35 +132,49 @@ class MenuRobolectricTest {
     }
 
     @Test
-    fun `shows the user on the trial once their first call has started it`() {
-        runBlocking { settingsRepository.startTrialIfNeeded(now = TRIAL_STARTED_AT) }
-
+    fun `shows the trial when the first call writes a start while the menu is open`() {
         showMenu()
+        composeTestRule.runOnIdle {
+            runBlocking { settingsRepository.startTrialIfNeeded(now = trialStartedAt) }
+        }
 
         composeTestRule.onNodeWithText("Abo").assertIsDisplayed()
         composeTestRule.onNodeWithText("Testphase: $TRIAL_DURATION_DAYS Tage").assertIsDisplayed()
     }
 
     @Test
-    fun `updates remaining days and replaces expired trial with free badge`() {
-        runBlocking { settingsRepository.startTrialIfNeeded(now = TRIAL_STARTED_AT) }
-        showMenu()
+    fun `drawer reopening and foreground read fresh trial snapshots`() {
+        var startedAt = trialStartedAt
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow { emit(startedAt) }
+        }
+        showMenu(SettingsRepository(settings))
+        composeTestRule.onNodeWithText("Testphase: 10 Tage").assertIsDisplayed()
 
         composeTestRule.runOnIdle {
-            clock.advanceTo(TRIAL_STARTED_AT + (TRIAL_DURATION_DAYS - 1) * TRIAL_DAY_MILLIS)
+            runBlocking { drawerState.snapTo(DrawerValue.Closed) }
+            startedAt = trialStartedAt - (TRIAL_DURATION_DAYS - 1) * TRIAL_DAY_MILLIS
+        }
+        composeTestRule.runOnIdle {
+            runBlocking { drawerState.snapTo(DrawerValue.Open) }
         }
         composeTestRule.onNodeWithText("Testphase: 1 Tag").assertIsDisplayed()
 
         composeTestRule.runOnIdle {
-            clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS)
+            lifecycleOwner.lifecycle.currentState = Lifecycle.State.CREATED
+            startedAt = trialStartedAt - TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS
+        }
+        composeTestRule.runOnIdle {
+            lifecycleOwner.lifecycle.currentState = Lifecycle.State.RESUMED
         }
         composeTestRule.onNodeWithText("Kostenlos").assertIsDisplayed()
         composeTestRule.onNodeWithText("Testphase", substring = true).assertDoesNotExist()
+        assertTrue(billing.refreshCount == 0)
     }
 
     @Test
     fun `paid ownership overrides trial and survives billing error`() {
-        runBlocking { settingsRepository.startTrialIfNeeded(now = TRIAL_STARTED_AT) }
+        runBlocking { settingsRepository.startTrialIfNeeded(now = trialStartedAt) }
         showMenu()
 
         composeTestRule.runOnIdle {
@@ -167,14 +186,13 @@ class MenuRobolectricTest {
 
     @Test
     fun `unknown active subscription overrides trial and free badges even during billing errors`() {
-        runBlocking { settingsRepository.startTrialIfNeeded(now = TRIAL_STARTED_AT) }
+        runBlocking { settingsRepository.startTrialIfNeeded(now = 0L) }
         billing.setState(BillingState(hasActiveSubscription = true, isReady = true))
         showMenu()
 
         composeTestRule.onNodeWithText("Abo aktiv").assertIsDisplayed()
         composeTestRule.onNodeWithText("Testphase", substring = true).assertDoesNotExist()
         composeTestRule.runOnIdle {
-            clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS)
             billing.setState(billing.state.value.copy(isReady = false, error = "Offline"))
         }
         composeTestRule.onNodeWithText("Abo aktiv").assertIsDisplayed()
@@ -208,7 +226,7 @@ class MenuRobolectricTest {
             }
         }
         billing.setState(BillingState(ownedTier = SubscriptionTier.POWER, isReady = true))
-        showMenu(SettingsRepository(settings, clock))
+        showMenu(SettingsRepository(settings))
 
         composeTestRule.onNodeWithText("Power").assertIsDisplayed()
         composeTestRule.onNodeWithText("Abo").performClick()

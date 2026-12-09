@@ -51,7 +51,7 @@ private const val TAG = "PricingViewModel"
 
 /**
  * Store and trial presentation only; neither state is permission to make calls.
- * Refresh once per navigation entry, not on every recomposition or foreground event.
+ * Trial snapshots refresh on entry, foreground, and timestamp changes.
  * Collectors and refreshes stop when this ViewModel is cleared.
  */
 @HiltViewModel
@@ -83,12 +83,11 @@ class PricingViewModel @Inject constructor(
         viewModelScope.launch {
             billingRepository.state.collect { billingState = it }
         }
-        observeTrial()
         refresh()
     }
 
-    private fun observeTrial() {
-        if (trialJob?.isActive == true) return
+    fun refreshTrial() {
+        trialJob?.cancel()
         trialJob = viewModelScope.launch {
             settingsRepository.trialStateFlow.catch { error ->
                 if (error !is IOException) throw error
@@ -116,8 +115,8 @@ class PricingViewModel @Inject constructor(
      * Missing offers replace old data rather than leaving stale purchasable tiers behind.
      */
     fun refresh() {
+        refreshTrial()
         if (isLoading || isLaunchingPurchase) return
-        if (trialError != null) observeTrial()
         isLoading = true
         offersError = null
         actionError = null

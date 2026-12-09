@@ -23,15 +23,11 @@ package media.valo.tower_android.data.local.preferences.settings
 //  Tower_Android
 //
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.transformLatest
-import media.valo.tower_android.model.SubscriptionStatus
-import media.valo.tower_android.model.TRIAL_DAY_MILLIS
 import media.valo.tower_android.model.TrialState
 import javax.inject.Inject
 
@@ -42,13 +38,9 @@ private const val DEFAULT_API_ENDPOINT = "https://api.tower-assist.de"
  *
  * @param settingsDataSource    `SettingsDataSource` dependency.
  */
-class SettingsRepository(
-    private val settingsDataSource: SettingsDataSource,
-    private val trialClock: TrialClock
+class SettingsRepository @Inject constructor(
+    private val settingsDataSource: SettingsDataSource
 ) {
-
-    @Inject
-    constructor(settingsDataSource: SettingsDataSource) : this(settingsDataSource, SystemTrialClock)
 
     /**
      * A flow that emits the api endpoint for the TOWER api every time it is updated.
@@ -94,31 +86,18 @@ class SettingsRepository(
     suspend fun setLastSeenNewsVersion(version: String?) =
         settingsDataSource.setLastSeenNewsVersion(version)
 
-    /**
-     * Informational trial state, never a call gate.
-     * While collected, time alone updates the rounded-up day count and expiry.
-     * There is no timer before a trial starts, after expiry, or without a collector.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val trialStateFlow: Flow<TrialState> = settingsDataSource.trialStartedAtFlow.transformLatest { startedAt ->
-        while (true) {
-            val state = TrialState.at(startedAt, trialClock.now())
-            emit(state)
-            val remainingDays = state.remainingDays ?: break
-            if (remainingDays == 0 || startedAt == null) break
-            val nextChange = TrialState.expiryAt(startedAt) -
-                (remainingDays - 1) * TRIAL_DAY_MILLIS
-            trialClock.awaitUntil(nextChange)
-        }
-    }.distinctUntilChanged()
+    val trialStartedAtFlow: Flow<Long?> = settingsDataSource.trialStartedAtFlow
 
-    /** Compatibility enum for consumers that do not display the day count. */
-    val subscriptionStatusFlow: Flow<SubscriptionStatus> = trialStateFlow.map { state ->
-        when {
-            state.isExpired -> SubscriptionStatus.EXPIRED
-            state.remainingDays == null -> SubscriptionStatus.NONE
-            else -> SubscriptionStatus.TRIAL
-        }
+    /** Informational trial state at the requested instant, never a call gate. */
+    suspend fun getTrialState(now: Long = System.currentTimeMillis()): TrialState =
+        TrialState.at(getTrialStartedAt(), now)
+
+    /**
+     * Snapshots on collection and timestamp changes only.
+     * Recollect on entry or foreground to refresh elapsed days.
+     */
+    val trialStateFlow: Flow<TrialState> = trialStartedAtFlow.map { startedAt ->
+        TrialState.at(startedAt, System.currentTimeMillis())
     }.distinctUntilChanged()
 
     val trialExpiryNoticeSeenFlow: Flow<Boolean> =
@@ -129,7 +108,7 @@ class SettingsRepository(
      *
      * @return The start as milliseconds since the epoch, or `null` if the trial has not started.
      */
-    suspend fun getTrialStartedAt(): Long? = settingsDataSource.trialStartedAtFlow.first()
+    suspend fun getTrialStartedAt(): Long? = trialStartedAtFlow.first()
 
     /**
      * Start the free trial, unless it has started already.
@@ -151,9 +130,9 @@ class SettingsRepository(
      *
      * @return Whether the notice is still owed to the user.
      */
-    suspend fun isTrialNoticePending(): Boolean =
+    suspend fun isTrialNoticePending(now: Long = System.currentTimeMillis()): Boolean =
         settingsDataSource.trialNoticeSeenFlow.first() != true &&
-            (trialStateFlow.first().remainingDays ?: 0) > 0
+            (getTrialState(now).remainingDays ?: 0) > 0
 
     /**
      * Record that the user has been told that their first call started the free trial.

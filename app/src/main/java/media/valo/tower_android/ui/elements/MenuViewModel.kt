@@ -70,7 +70,7 @@ class MenuViewModel @Inject constructor(
      */
     val lastNameFlow: Flow<String?> = preferencesManager.profileRepository.lastNameFlow
 
-    /** Paid ownership takes precedence over the live trial countdown. */
+    /** Paid ownership takes precedence over the trial snapshot. */
     val subscriptionBadgeFlow: Flow<String?> = combine(
         preferencesManager.settingsRepository.trialStateFlow.catch { error ->
             if (error !is IOException) throw error
