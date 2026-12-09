@@ -37,7 +37,6 @@ import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
-import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 import media.valo.tower_android.data.remote.billing.BillingDataSource
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
@@ -295,7 +294,7 @@ class PricingViewModelRobolectricTest {
 
     @Test
     fun `free acknowledgement outlives cleared view model and never changes ownership`() {
-        val fakeSettings = FakeSettingsDataSource(isFreshInstall = false)
+        val fakeSettings = FakeSettingsDataSource(trialStartedAt = 0L)
         val written = CompletableDeferred<Unit>()
         val settings = object : SettingsDataSource by fakeSettings {
             override suspend fun setTrialExpiryNoticeSeen(seen: Boolean?) {
@@ -347,9 +346,9 @@ class PricingViewModelRobolectricTest {
         val fakeSettings = FakeSettingsDataSource(trialStartedAt = NOW)
         var failing = true
         val settings = object : SettingsDataSource by fakeSettings {
-            override val trialRecordFlow: Flow<TrialRecord> = flow {
+            override val trialStartedAtFlow: Flow<Long?> = flow {
                 if (failing) throw IOException("Storage unavailable")
-                emitAll(fakeSettings.trialRecordFlow)
+                emitAll(fakeSettings.trialStartedAtFlow)
             }
         }
         val vm = createViewModel(settings = settings)

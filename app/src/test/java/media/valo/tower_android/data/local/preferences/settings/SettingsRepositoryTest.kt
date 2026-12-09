@@ -180,17 +180,6 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `untracked upgrades are expired without a timestamp and never start a trial`() = runBlocking {
-        val existing = SettingsRepository(FakeSettingsDataSource(isFreshInstall = false), clock)
-        assertTrue(existing.trialStateFlow.first().isExpired)
-        assertEquals(0, existing.trialStateFlow.first().remainingDays)
-        existing.startTrialIfNeeded(TRIAL_STARTED_AT)
-        assertNull(existing.getTrialStartedAt())
-        assertFalse(existing.isTrialNoticePending())
-        assertEquals(0, clock.waits)
-    }
-
-    @Test
     fun `suppresses stale unseen start notice at exact expiry`() = runBlocking {
         repository.startTrialIfNeeded(TRIAL_STARTED_AT)
         clock.advanceTo(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS - 1)
@@ -236,7 +225,7 @@ class SettingsRepositoryTest {
     @Test
     fun `does not invent trial state when storage cannot be read`() = runBlocking {
         val broken = object : SettingsDataSource by dataSource {
-            override val trialRecordFlow: Flow<TrialRecord> = flow { throw IOException("unreadable") }
+            override val trialStartedAtFlow: Flow<Long?> = flow { throw IOException("unreadable") }
         }
         try {
             SettingsRepository(broken, clock).trialStateFlow.first()

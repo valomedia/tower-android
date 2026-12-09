@@ -33,7 +33,6 @@ import kotlinx.coroutines.yield
 import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
-import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -190,13 +189,13 @@ private class TrialSettingsDataSource(
         trialStartGate?.complete(Unit)
     }
 
-    override val trialRecordFlow: Flow<TrialRecord> = flow {
+    override val trialStartedAtFlow: Flow<Long?> = flow {
         trialStartReadFailure?.let { throw it }
-        emitAll(delegate.trialRecordFlow)
+        emitAll(delegate.trialStartedAtFlow)
     }
 
     override suspend fun startTrialIfNeeded(now: Long) {
-        if (delegate.trialRecordFlow.first().startedAt != null) return
+        if (delegate.trialStartedAtFlow.first() != null) return
         trialStartWrites++
         trialStartGate?.await()
         trialStartWriteFailure?.let { throw it }

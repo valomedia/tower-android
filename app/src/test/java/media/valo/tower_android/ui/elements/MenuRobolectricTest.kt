@@ -44,7 +44,6 @@ import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
-import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
@@ -204,7 +203,7 @@ class MenuRobolectricTest {
     @Test
     fun `trial storage failure does not break menu or paid badge`() {
         val settings = object : SettingsDataSource by FakeSettingsDataSource() {
-            override val trialRecordFlow: Flow<TrialRecord> = flow {
+            override val trialStartedAtFlow: Flow<Long?> = flow {
                 throw IOException("Storage unavailable")
             }
         }

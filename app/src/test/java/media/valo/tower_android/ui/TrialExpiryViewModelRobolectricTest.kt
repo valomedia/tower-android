@@ -33,7 +33,6 @@ import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
-import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
@@ -64,12 +63,12 @@ class TrialExpiryViewModelRobolectricTest {
     }
 
     private fun viewModel(
-        settings: SettingsDataSource = FakeSettingsDataSource(isFreshInstall = false)
+        settings: SettingsDataSource = FakeSettingsDataSource(trialStartedAt = 0L)
     ) = TrialExpiryViewModel(SettingsRepository(settings, clock), BillingRepository(billing), appScope)
         .also { store.put("expiry", it) }
 
     @Test
-    fun `untracked upgrades get a dismissible reminder and fresh installs do not`() = runBlocking {
+    fun `expired trials get a dismissible reminder and unstarted trials do not`() = runBlocking {
         assertTrue(viewModel().showNotice.first())
         assertFalse(viewModel(FakeSettingsDataSource()).showNotice.first())
     }
@@ -109,7 +108,7 @@ class TrialExpiryViewModelRobolectricTest {
 
     @Test
     fun `free choice persists across recreation without changing paid ownership`() = runBlocking {
-        val settings = FakeSettingsDataSource(isFreshInstall = false)
+        val settings = FakeSettingsDataSource(trialStartedAt = 0L)
         val vm = viewModel(settings)
         assertTrue(vm.showNotice.first())
 
@@ -122,7 +121,7 @@ class TrialExpiryViewModelRobolectricTest {
 
     @Test
     fun `unwritable settings still dismiss reminder for this session`() = runBlocking {
-        val fake = FakeSettingsDataSource(isFreshInstall = false)
+        val fake = FakeSettingsDataSource(trialStartedAt = 0L)
         val settings = object : SettingsDataSource by fake {
             override suspend fun setTrialExpiryNoticeSeen(seen: Boolean?) {
                 throw IOException("Unavailable")
@@ -136,9 +135,9 @@ class TrialExpiryViewModelRobolectricTest {
 
     @Test
     fun `storage read failure omits reminder rather than preventing navigation`() = runBlocking {
-        val fake = FakeSettingsDataSource(isFreshInstall = false)
+        val fake = FakeSettingsDataSource(trialStartedAt = 0L)
         val settings = object : SettingsDataSource by fake {
-            override val trialRecordFlow = flow<TrialRecord> { throw IOException("Unavailable") }
+            override val trialStartedAtFlow = flow<Long?> { throw IOException("Unavailable") }
         }
         assertFalse(viewModel(settings).showNotice.first())
     }

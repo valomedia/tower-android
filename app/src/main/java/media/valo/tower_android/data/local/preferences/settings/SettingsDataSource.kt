@@ -24,10 +24,6 @@ package media.valo.tower_android.data.local.preferences.settings
 //
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-
-/** An atomic snapshot, emitted only after trial eligibility has been durably migrated. */
-data class TrialRecord(val startedAt: Long?, val expiredWithoutStart: Boolean)
 
 /**
  * A data source for application-wide settings.
@@ -70,17 +66,14 @@ interface SettingsDataSource {
     suspend fun setLastSeenNewsVersion(version: String?)
 
     /**
-     * Emits the timestamp and legacy-expiry marker together, after migration.
-     * Storage failures propagate; an unreadable record must not become a new trial.
+     * Emits the first connected call's timestamp, or null before the trial starts.
+     * Storage failures propagate.
      */
-    val trialRecordFlow: Flow<TrialRecord>
-
-    /** A null timestamp alone does not distinguish an untracked upgrade from a fresh install. */
-    val trialStartedAtFlow: Flow<Long?> get() = trialRecordFlow.map { it.startedAt }
+    val trialStartedAtFlow: Flow<Long?>
 
     /**
-     * Atomically migrate eligibility and record the first connected call, if eligible.
-     * Existing timestamps and ineligible-upgrade markers must never be overwritten.
+     * Atomically record the first connected call if no timestamp exists.
+     * Never overwrite an existing timestamp.
      */
     suspend fun startTrialIfNeeded(now: Long)
 

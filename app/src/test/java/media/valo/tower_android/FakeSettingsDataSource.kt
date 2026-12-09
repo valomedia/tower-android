@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
-import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 
 private const val API_ENDPOINT = "https://api.dev.tower-assist.de"
 
@@ -39,7 +38,6 @@ private const val API_ENDPOINT = "https://api.dev.tower-assist.de"
  * Use `DummySettingsDataSource` where writes should be discarded instead.
  */
 class FakeSettingsDataSource(
-    isFreshInstall: Boolean = true,
     trialStartedAt: Long? = null
 ) : SettingsDataSource {
 
@@ -59,17 +57,15 @@ class FakeSettingsDataSource(
         this.lastSeenNewsVersion.value = version
     }
 
-    private val trialRecord = MutableStateFlow(
-        TrialRecord(trialStartedAt, expiredWithoutStart = trialStartedAt == null && !isFreshInstall)
-    )
+    private val trialStartedAt = MutableStateFlow(trialStartedAt)
     private val trialMutex = Mutex()
 
-    override val trialRecordFlow: Flow<TrialRecord> = trialRecord
+    override val trialStartedAtFlow: Flow<Long?> = this.trialStartedAt
 
     override suspend fun startTrialIfNeeded(now: Long) {
         trialMutex.withLock {
-            if (trialRecord.value.startedAt == null && !trialRecord.value.expiredWithoutStart) {
-                trialRecord.value = TrialRecord(now, expiredWithoutStart = false)
+            if (trialStartedAt.value == null) {
+                trialStartedAt.value = now
             }
         }
     }

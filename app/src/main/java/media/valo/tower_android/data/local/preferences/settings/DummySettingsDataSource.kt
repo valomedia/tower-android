@@ -41,7 +41,7 @@ class DummySettingsDataSource : SettingsDataSource {
 
     override suspend fun setLastSeenNewsVersion(version: String?) = Unit
 
-    override val trialRecordFlow: Flow<TrialRecord> = flow { emit(TrialRecord(null, false)) }
+    override val trialStartedAtFlow: Flow<Long?> = flow { emit(null) }
 
     override suspend fun startTrialIfNeeded(now: Long) = Unit
 

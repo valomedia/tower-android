@@ -23,21 +23,14 @@ package media.valo.tower_android.data.local.preferences.settings
 //  Tower_Android
 //
 
-import android.content.Context
-import android.content.pm.PackageManager
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import media.valo.tower_android.utils.SettingsDataStore
 import media.valo.tower_android.utils.get
@@ -49,22 +42,9 @@ import javax.inject.Inject
  *
  * @param dataStore `DataStore` dependency.
  */
-class DataStoreSettingsDataSource(
-    private val dataStore: DataStore<Preferences>,
-    private val isFreshInstall: () -> Boolean = { false }
+class DataStoreSettingsDataSource @Inject constructor(
+    @SettingsDataStore private val dataStore: DataStore<Preferences>
 ) : SettingsDataSource {
-
-    @Inject
-    constructor(
-        @SettingsDataStore dataStore: DataStore<Preferences>,
-        @ApplicationContext context: Context
-    ) : this(dataStore, {
-        val info = context.packageManager.getPackageInfo(
-            context.packageName,
-            PackageManager.PackageInfoFlags.of(0)
-        )
-        info.firstInstallTime > 0 && info.firstInstallTime == info.lastUpdateTime
-    })
 
     private val apiEndpointKey: Preferences.Key<String> = stringPreferencesKey("api_endpoint")
 
@@ -83,41 +63,15 @@ class DataStoreSettingsDataSource(
 
     private val trialStartedAtKey: Preferences.Key<Long> = longPreferencesKey("trial_started_at")
 
-    // Absent means unmigrated; false means an expired upgrade, not an unstarted trial.
-    private val trialEligibleKey = booleanPreferencesKey("trial_eligible")
-
-    override val trialRecordFlow: Flow<TrialRecord> = flow {
-        dataStore.edit { migrateTrial(it) }
-        emitAll(dataStore.data.map { preferences ->
-            val startedAt = preferences[trialStartedAtKey]
-            TrialRecord(
-                startedAt = startedAt,
-                expiredWithoutStart = startedAt == null && preferences[trialEligibleKey] != true
-            )
-        }.distinctUntilChanged())
-    }
+    override val trialStartedAtFlow: Flow<Long?> =
+        dataStore.data.map { it[trialStartedAtKey] }.distinctUntilChanged()
 
     override suspend fun startTrialIfNeeded(now: Long) {
         dataStore.edit { preferences ->
-            migrateTrial(preferences)
-            if (preferences[trialEligibleKey] == true && preferences[trialStartedAtKey] == null) {
+            if (preferences[trialStartedAtKey] == null) {
                 preferences[trialStartedAtKey] = now
             }
         }
-    }
-
-    private fun migrateTrial(preferences: MutablePreferences) {
-        if (preferences[trialEligibleKey] != null) return
-        // A recorded timestamp is always authoritative, even on an upgraded package.
-        // Package lookup failures are conservatively ineligible; storage failures propagate.
-        val eligible = preferences[trialStartedAtKey] != null || try {
-            isFreshInstall()
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (_: Exception) {
-            false
-        }
-        preferences[trialEligibleKey] = eligible
     }
 
     private val trialNoticeSeenKey: Preferences.Key<Boolean> =

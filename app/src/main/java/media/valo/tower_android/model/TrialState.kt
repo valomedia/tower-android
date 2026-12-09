@@ -29,8 +29,8 @@ internal const val TRIAL_DURATION_MILLIS = TRIAL_DURATION_DAYS * TRIAL_DAY_MILLI
 /**
  * Informational local trial state, never a permission to place a call.
  *
- * `remainingDays` is null while a fresh install awaits its first connected call,
- * 1..10 during the trial (rounded up), and 0 after expiry or an untracked upgrade.
+ * `remainingDays` is null before the first connected call,
+ * 1..10 during the trial (rounded up), and 0 after expiry.
  */
 data class TrialState(val remainingDays: Int?) {
     init {
@@ -40,8 +40,8 @@ data class TrialState(val remainingDays: Int?) {
     val isExpired: Boolean get() = remainingDays == 0
 
     companion object {
-        internal fun at(startedAt: Long?, expiredWithoutStart: Boolean, now: Long): TrialState {
-            if (startedAt == null) return TrialState(if (expiredWithoutStart) 0 else null)
+        internal fun at(startedAt: Long?, now: Long): TrialState {
+            if (startedAt == null) return TrialState(null)
             // Saturate at the largest representable timestamp rather than overflow.
             val expiresAt = expiryAt(startedAt)
             if (now >= expiresAt) return TrialState(0)

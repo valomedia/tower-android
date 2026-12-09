@@ -30,7 +30,6 @@ import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
-import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 import java.io.IOException
 import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.model.OpeningHours
@@ -130,11 +129,11 @@ class LoadingViewModelTest {
         }
 
     @Test
-    fun `failed trial migration cannot keep an existing user from home`() = runBlocking {
-        val fake = FakeSettingsDataSource(isFreshInstall = false)
+    fun `failed trial read cannot keep an existing user from home`() = runBlocking {
+        val fake = FakeSettingsDataSource(trialStartedAt = 0L)
         fake.setLastSeenNewsVersion(newestNewsVersion)
         val settings = object : SettingsDataSource by fake {
-            override val trialRecordFlow = flow<TrialRecord> { throw IOException("Disk full") }
+            override val trialStartedAtFlow = flow<Long?> { throw IOException("Disk full") }
         }
 
         assertEquals(
@@ -148,7 +147,7 @@ class LoadingViewModelTest {
         val fake = FakeSettingsDataSource()
         fake.setLastSeenNewsVersion(newestNewsVersion)
         val settings = object : SettingsDataSource by fake {
-            override val trialRecordFlow = flow<TrialRecord> { awaitCancellation() }
+            override val trialStartedAtFlow = flow<Long?> { awaitCancellation() }
         }
 
         assertEquals(
@@ -159,7 +158,7 @@ class LoadingViewModelTest {
 
     @Test
     fun `expired trial does not become a startup gate`() = runBlocking {
-        val settings = SettingsRepository(FakeSettingsDataSource(isFreshInstall = false))
+        val settings = SettingsRepository(FakeSettingsDataSource(trialStartedAt = 0L))
         settings.setLastSeenNewsVersion(newestNewsVersion)
 
         assertEquals(StartupDestination.Home, viewModel(settings).resolveStartupDestination())

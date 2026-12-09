@@ -96,18 +96,17 @@ class SettingsRepository(
 
     /**
      * Informational trial state, never a call gate.
-     * Migration completes before the first emission.
      * While collected, time alone updates the rounded-up day count and expiry.
      * There is no timer before a trial starts, after expiry, or without a collector.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val trialStateFlow: Flow<TrialState> = settingsDataSource.trialRecordFlow.transformLatest { record ->
+    val trialStateFlow: Flow<TrialState> = settingsDataSource.trialStartedAtFlow.transformLatest { startedAt ->
         while (true) {
-            val state = TrialState.at(record.startedAt, record.expiredWithoutStart, trialClock.now())
+            val state = TrialState.at(startedAt, trialClock.now())
             emit(state)
             val remainingDays = state.remainingDays ?: break
-            if (remainingDays == 0 || record.startedAt == null) break
-            val nextChange = TrialState.expiryAt(record.startedAt) -
+            if (remainingDays == 0 || startedAt == null) break
+            val nextChange = TrialState.expiryAt(startedAt) -
                 (remainingDays - 1) * TRIAL_DAY_MILLIS
             trialClock.awaitUntil(nextChange)
         }
@@ -130,7 +129,7 @@ class SettingsRepository(
      *
      * @return The start as milliseconds since the epoch, or `null` if the trial has not started.
      */
-    suspend fun getTrialStartedAt(): Long? = settingsDataSource.trialRecordFlow.first().startedAt
+    suspend fun getTrialStartedAt(): Long? = settingsDataSource.trialStartedAtFlow.first()
 
     /**
      * Start the free trial, unless it has started already.

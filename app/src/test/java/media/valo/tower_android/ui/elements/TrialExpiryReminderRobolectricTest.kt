@@ -78,7 +78,7 @@ class TrialExpiryReminderRobolectricTest {
 
     private fun show(start: Any = HomeScreen) {
         val vm = TrialExpiryViewModel(
-            SettingsRepository(FakeSettingsDataSource(isFreshInstall = false)),
+            SettingsRepository(FakeSettingsDataSource(trialStartedAt = 0L)),
             BillingRepository(billing), appScope
         )
         store.put("expiry", vm)
