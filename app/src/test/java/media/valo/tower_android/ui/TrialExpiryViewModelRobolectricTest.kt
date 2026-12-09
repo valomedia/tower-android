@@ -96,12 +96,12 @@ class TrialExpiryViewModelRobolectricTest {
     }
 
     @Test
-    fun `free choice persists across recreation without changing paid ownership`() = runBlocking {
+    fun `presentation persists across recreation without changing paid ownership`() = runBlocking {
         val settings = FakeSettingsDataSource(trialStartedAt = 0L)
         val vm = viewModel(settings)
         assertTrue(vm.showNotice.first())
 
-        vm.dismissNotice()
+        vm.markNoticeShown()
         assertFalse(vm.showNotice.first())
         assertFalse(viewModel(settings).showNotice.first())
         assertTrue(SettingsRepository(settings).trialExpiryNoticeSeenFlow.first())
@@ -109,7 +109,7 @@ class TrialExpiryViewModelRobolectricTest {
     }
 
     @Test
-    fun `unwritable settings still dismiss reminder for this session`() = runBlocking {
+    fun `unwritable settings still remember presentation for this session`() = runBlocking {
         val fake = FakeSettingsDataSource(trialStartedAt = 0L)
         val settings = object : SettingsDataSource by fake {
             override suspend fun setTrialExpiryNoticeSeen(seen: Boolean?) {
@@ -118,7 +118,7 @@ class TrialExpiryViewModelRobolectricTest {
         }
         val vm = viewModel(settings)
         assertTrue(vm.showNotice.first())
-        vm.dismissNotice()
+        vm.markNoticeShown()
         assertFalse(vm.showNotice.first())
     }
 

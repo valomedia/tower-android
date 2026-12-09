@@ -35,14 +35,14 @@ import media.valo.tower_android.utils.AppScope
 import java.io.IOException
 import javax.inject.Inject
 
-/** An optional, once-acknowledged reminder; never part of call admission or startup navigation. */
+/** Offers pricing once after expiry, without restricting calls or startup. */
 @HiltViewModel
 class TrialExpiryViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val billingRepository: BillingRepository,
     @param:AppScope private val appScope: CoroutineScope
 ) : ViewModel() {
-    private val dismissed = MutableStateFlow(false)
+    private val shown = MutableStateFlow(false)
     private var refreshJob: Job? = null
 
     // Collected only while the app is visible, so foregrounding also recomputes wall-clock expiry.
@@ -50,9 +50,9 @@ class TrialExpiryViewModel @Inject constructor(
         settingsRepository.trialStateFlow,
         settingsRepository.trialExpiryNoticeSeenFlow,
         billingRepository.state,
-        dismissed
-    ) { trial, seen, billing, dismissedLocally ->
-        trial.isExpired && !seen && !dismissedLocally && billing.isReady &&
+        shown
+    ) { trial, seen, billing, shownLocally ->
+        trial.isExpired && !seen && !shownLocally && billing.isReady &&
             !billing.isProcessing && billing.error == null &&
             !billing.hasActiveSubscription && !billing.hasPendingPurchase && !billing.hasSuspendedSubscription
     }.catch { error ->
@@ -73,13 +73,14 @@ class TrialExpiryViewModel @Inject constructor(
         }
     }
 
-    fun dismissNotice() {
-        dismissed.value = true
+    /** Persist presentation so Back, free continuation, and drawer navigation all dismiss it. */
+    fun markNoticeShown() {
+        shown.value = true
         appScope.launch {
             try {
                 settingsRepository.markTrialExpiryNoticeSeen()
             } catch (error: IOException) {
-                // Keep it dismissed this session, even if persistence is temporarily unavailable.
+                // Remember presentation this session even if persistence is unavailable.
                 Log.w(TAG, "Could not record the trial expiry notice as seen", error)
             }
         }
