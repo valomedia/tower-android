@@ -134,11 +134,7 @@ class SettingsRepository @Inject constructor(
         settingsDataSource.trialNoticeSeenFlow.first() != true &&
             (getTrialState(now).remainingDays ?: 0) > 0
 
-    /**
-     * Record that the user has been told that their first call started the free trial.
-     *
-     * Once recorded, the notice is no longer owed, and the pricing screen is left to the menu.
-     */
+    /** Record that the user has seen the first-call trial notice. */
     suspend fun markTrialNoticeSeen() = settingsDataSource.setTrialNoticeSeen(true)
 
     /** Acknowledge expiry independently of the earlier trial-start notice. */

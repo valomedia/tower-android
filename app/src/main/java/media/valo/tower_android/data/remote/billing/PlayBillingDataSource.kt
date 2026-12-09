@@ -399,8 +399,7 @@ class PlayBillingDataSource internal constructor(
     }
 
     private fun handlePurchaseUpdate(result: BillingResult, updated: List<Purchase>?) {
-        // Play provides no checkout ID; use its listener outcome, not activity lifecycle correlation.
-        // Unsolicited updates during preflight may change ownership but cannot release that guard.
+        // Unsolicited updates during preflight can change ownership but cannot release its guard.
         if (checkout == Checkout.AWAITING_CALLBACK) checkout = Checkout.IDLE
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {

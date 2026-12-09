@@ -95,7 +95,7 @@ interface SettingsDataSource {
      */
     suspend fun setTrialNoticeSeen(seen: Boolean?)
 
-    /** Whether the separate expiry notice has been acknowledged. */
+    /** Whether pricing has been shown after trial expiry. */
     val trialExpiryNoticeSeenFlow: Flow<Boolean?>
 
     suspend fun setTrialExpiryNoticeSeen(seen: Boolean?)

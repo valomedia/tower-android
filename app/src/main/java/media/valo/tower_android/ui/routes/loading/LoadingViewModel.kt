@@ -165,8 +165,7 @@ class LoadingViewModel @Inject constructor(
     private suspend fun isTrialNoticePending(): Boolean = try {
         withTimeoutOrNull(1_000L) { settingsRepository.isTrialNoticePending() } ?: false
     } catch (_: IOException) {
-        // Trial migration is optional bookkeeping, not permission to enter the app.
-        // Pricing reports unreadable trial settings; startup must still allow calls.
+        // Unreadable trial settings must not prevent startup or calls.
         false
     }
 }
