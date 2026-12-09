@@ -591,7 +591,7 @@ class PlayBillingPurchasesRobolectricTest {
         assertEquals(checkoutError, source.state.value.error)
         adapter.update(BillingResponseCode.USER_CANCELED)
         settle()
-        assertEquals("Käufe konnten nicht geladen werden.", source.state.value.error)
+        assertEquals(billingError(BillingResponseCode.ERROR), source.state.value.error)
         source.clearError()
         assertNull(source.state.value.error)
     }
@@ -692,6 +692,7 @@ class PlayBillingPurchasesRobolectricTest {
         assertNotNull(source.state.value.error)
 
         adapter.connection = {}
+        source.refreshPurchases()
         adapter.productQuery = { CompletableDeferred<List<ProductDetails>>().await() }
         expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
         assertFalse(source.state.value.isProcessing)
@@ -748,7 +749,7 @@ class PlayBillingPurchasesRobolectricTest {
         val secret = "sensitive-purchase-token"
         adapter.onLaunch = { throw IllegalStateException(secret) }
         expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
-        adapter.onPurchasesUpdated?.invoke(
+        adapter.purchasesListener.onPurchasesUpdated(
             BillingResult.newBuilder()
                 .setResponseCode(BillingResponseCode.ERROR)
                 .setDebugMessage(secret)
@@ -763,8 +764,7 @@ class PlayBillingPurchasesRobolectricTest {
     @Test
     fun `queued disconnect cannot invalidate a newer successful reconnect`() = billingTest {
         source.refreshPurchases()
-        adapter.ready = false
-        adapter.onDisconnected?.invoke()
+        adapter.disconnect()
         source.refreshPurchases()
         settle()
         assertTrue(source.state.value.isReady)
@@ -952,8 +952,7 @@ class PlayBillingPurchasesRobolectricTest {
         restore.await()
         assertEquals(1, adapter.connections)
         assertTrue(first.state.value.isReady)
-        adapter.ready = false
-        adapter.onDisconnected?.invoke()
+        adapter.disconnect()
         settle()
         assertFalse(first.state.value.isReady)
         first.refreshPurchases()
@@ -964,12 +963,14 @@ class PlayBillingPurchasesRobolectricTest {
 
 private class Fixture(
     val source: PlayBillingDataSource,
-    val adapter: FakePlayBillingAdapter,
+    private val clients: List<TestBillingClient>,
     val scope: CoroutineScope,
     val activity: Activity,
     val scheduledTokens: MutableSet<String>,
     val checkoutObserver: FakeCheckoutReturnObserver
 ) {
+    val adapter: TestBillingClient get() = clients.last()
+
     suspend fun completeCheckout() {
         checkoutObserver.onReturned!!()
         settle()
@@ -995,16 +996,21 @@ private fun billingTest(timeout: Long = 2_000, block: suspend Fixture.() -> Unit
     val dispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
     val job = SupervisorJob()
     val scope = CoroutineScope(job + dispatcher)
-    val adapter = FakePlayBillingAdapter()
+    val clients = mutableListOf<TestBillingClient>()
     val tokens = linkedSetOf<String>()
     val observer = FakeCheckoutReturnObserver()
     val source = PlayBillingDataSource(
-        adapter, scope, dispatcher,
+        { listener ->
+            TestBillingClient(scope).apply {
+                purchasesListener = listener
+                products = listOf(product())
+            }.also { clients += it }
+        }, scope, dispatcher,
         PurchaseAcknowledgementScheduler { tokens += it }, observer, timeout
     )
     val controller = Robolectric.buildActivity(Activity::class.java).setup()
     try {
-        withTimeout(10_000) { Fixture(source, adapter, scope, controller.get(), tokens, observer).block() }
+        withTimeout(10_000) { Fixture(source, clients, scope, controller.get(), tokens, observer).block() }
     } finally {
         job.cancelAndJoin()
         controller.pause().stop().destroy()
@@ -1047,54 +1053,3 @@ private fun plan(id: String, period: String, offerId: String? = null) = TestSubs
 
 private fun product(offers: List<TestSubscriptionOffer> = listOf(plan("monthly", "P1M"))) =
     subscriptionProductDetails(SubscriptionTier.MINI.productId, offers = offers)
-
-private class FakePlayBillingAdapter : PlayBillingAdapter {
-    var ready = false
-    override val isReady: Boolean get() = ready
-    override var onPurchasesUpdated: ((BillingResult, List<Purchase>?) -> Unit)? = null
-    override var onDisconnected: (() -> Unit)? = null
-    var connections = 0
-    var purchaseQueries = 0
-    val productQueries = mutableListOf<List<String>>()
-    val acknowledgements = mutableListOf<String>()
-    val launches = mutableListOf<Pair<ProductDetails, String>>()
-    var inventory = emptyList<Purchase>()
-    var products = listOf(product())
-    var connection: suspend () -> Unit = {}
-    var query: suspend () -> List<Purchase> = { inventory }
-    var productQuery: suspend () -> List<ProductDetails> = { products }
-    var acknowledge: suspend (String) -> Unit = {}
-    var launchResult = result(BillingResponseCode.OK)
-    var onLaunch: () -> Unit = {}
-
-    override suspend fun connect() {
-        connections++
-        connection()
-        ready = true
-    }
-
-    override suspend fun queryProducts(productIds: List<String>): List<ProductDetails> {
-        productQueries += productIds
-        return productQuery()
-    }
-
-    override suspend fun queryPurchases(): List<Purchase> {
-        purchaseQueries++
-        return query()
-    }
-
-    override suspend fun acknowledge(purchaseToken: String) {
-        acknowledgements += purchaseToken
-        acknowledge.invoke(purchaseToken)
-    }
-
-    override fun launch(activity: Activity, product: ProductDetails, offerToken: String): BillingResult {
-        launches += product to offerToken
-        onLaunch()
-        return launchResult
-    }
-
-    fun update(code: Int, purchases: List<Purchase>? = null) {
-        onPurchasesUpdated?.invoke(result(code), purchases)
-    }
-}

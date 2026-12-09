@@ -21,11 +21,20 @@ package media.valo.tower_android.data.remote.billing
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.PurchasesUpdatedListener
+import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryPurchasesParams
+import com.android.billingclient.api.acknowledgePurchase
+import com.android.billingclient.api.queryProductDetails
+import com.android.billingclient.api.queryPurchasesAsync
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -39,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,6 +57,8 @@ import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -57,6 +69,25 @@ private const val ACKNOWLEDGEMENT_ERROR =
 private const val PENDING_ERROR =
     "Ein Kauf wartet noch auf Bestätigung. Bitte prüfe ihn bei Google Play."
 
+internal fun BillingResult.requireSuccess(operation: String) {
+    if (responseCode != BillingClient.BillingResponseCode.OK) {
+        // Never log debugMessage, purchase objects, exception messages, or tokens.
+        Log.w(TAG, "$operation failed: response code $responseCode")
+        throw BillingException(billingError(responseCode), responseCode = responseCode)
+    }
+}
+
+internal fun billingError(code: Int): String = when (code) {
+    BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED ->
+        "Es besteht bereits ein Abonnement. Bitte verwalte es bei Google Play."
+    BillingClient.BillingResponseCode.ITEM_UNAVAILABLE ->
+        "Dieses Abonnement ist bei Google Play derzeit nicht verfügbar."
+    BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
+    BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED ->
+        "Käufe über Google Play sind auf diesem Gerät nicht verfügbar."
+    else -> "Google Play ist derzeit nicht erreichbar. Bitte versuche es erneut."
+}
+
 /**
  * Application-scoped store coordinator.
  * All mutable bookkeeping is confined to [dispatcher], which is Main in production.
@@ -64,7 +95,7 @@ private const val PENDING_ERROR =
  */
 @Singleton
 class PlayBillingDataSource internal constructor(
-    private val adapter: PlayBillingAdapter,
+    private val createClient: (PurchasesUpdatedListener) -> BillingClient,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
     private val acknowledgementScheduler: PurchaseAcknowledgementScheduler,
@@ -77,7 +108,17 @@ class PlayBillingDataSource internal constructor(
         @ApplicationContext context: Context,
         acknowledgementScheduler: PurchaseAcknowledgementScheduler
     ) : this(
-        AndroidPlayBillingAdapter(context),
+        { listener ->
+            BillingClient.newBuilder(context.applicationContext)
+                .setListener(listener)
+                .enablePendingPurchases(
+                    PendingPurchasesParams.newBuilder()
+                        .enableOneTimeProducts()
+                        .enablePrepaidPlans()
+                        .build()
+                )
+                .build()
+        },
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         Dispatchers.Main.immediate,
         acknowledgementScheduler,
@@ -121,26 +162,31 @@ class PlayBillingDataSource internal constructor(
             publishError()
         }
 
-    init {
-        adapter.onPurchasesUpdated = { result, purchases ->
+    private var currentClient: BillingClient? = null
+    private val client: BillingClient
+        get() = currentClient ?: newClient().also { currentClient = it }
+    private val isConnected: Boolean get() = currentClient?.isReady == true
+
+    private fun newClient(): BillingClient {
+        lateinit var created: BillingClient
+        created = createClient { result, purchases ->
             val checkoutAtReceipt = checkoutSequence
-            scope.launch(dispatcher) { handlePurchaseUpdate(result, purchases, checkoutAtReceipt) }
-        }
-        adapter.onDisconnected = {
             scope.launch(dispatcher) {
-                if (!adapter.isReady) {
-                    ownershipKnown = false
-                    publishOwnership()
-                }
+                if (currentClient === created) handlePurchaseUpdate(result, purchases, checkoutAtReceipt)
             }
         }
+        return created
+    }
+
+    init {
+        currentClient = newClient()
     }
 
     override suspend fun getSubscriptionOffers(): List<SubscriptionOffer> = withContext(dispatcher) {
         serviceMutex.withLock {
             connect()
             storeOperation("query products") {
-                adapter.queryProducts(SubscriptionTier.entries.map { it.productId })
+                queryProducts(SubscriptionTier.entries.map { it.productId })
             }.mapNotNull { it.toSubscriptionOffer() }
         }
     }
@@ -179,7 +225,7 @@ class PlayBillingDataSource internal constructor(
                     refreshLocked()
                     requireNoSubscription()
                     val product = storeOperation("query purchase product") {
-                        adapter.queryProducts(listOf(tier.productId))
+                        queryProducts(listOf(tier.productId))
                     }.firstOrNull { it.productId == tier.productId }
                         ?: throw BillingException("Dieses Abonnement ist derzeit nicht verfügbar.")
                     val plan = product.monthlyBasePlan()
@@ -189,7 +235,7 @@ class PlayBillingDataSource internal constructor(
                     }
                     // A purchase update may have arrived during the product query.
                     requireNoSubscription()
-                    if (!adapter.isReady || !ownershipKnown) {
+                    if (!isConnected || !ownershipKnown) {
                         throw BillingException(billingError(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED))
                     }
                     if (checkout !== reservation) {
@@ -208,7 +254,7 @@ class PlayBillingDataSource internal constructor(
                     // This synchronous handoff has no suspension or checkout deadline.
                     // Once Play accepts it, caller cancellation must not release the reservation.
                     val result = try {
-                        adapter.launch(host, product, plan.offerToken)
+                        client.launchBillingFlow(host, purchaseParams(product, plan.offerToken))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -241,7 +287,66 @@ class PlayBillingDataSource internal constructor(
     }
 
     private suspend fun connect() = storeOperation("connect") {
-        if (!adapter.isReady) adapter.connect()
+        val connecting = client
+        if (connecting.isReady) return@storeOperation
+        try {
+            val result = suspendCancellableCoroutine { continuation ->
+                val answered = AtomicBoolean(false)
+                connecting.startConnection(object : BillingClientStateListener {
+                    override fun onBillingSetupFinished(result: BillingResult) {
+                        if (answered.compareAndSet(false, true)) continuation.resume(result)
+                    }
+
+                    override fun onBillingServiceDisconnected() {
+                        scope.launch(dispatcher) {
+                            if (currentClient === connecting && !connecting.isReady) {
+                                ownershipKnown = false
+                                publishOwnership()
+                            }
+                        }
+                    }
+                })
+            }
+            result.requireSuccess("connect")
+        } catch (e: Exception) {
+            // A timed-out or cancelled setup must not leave the next attempt stuck connecting.
+            currentClient = null
+            try {
+                connecting.endConnection()
+            } catch (closeError: Exception) {
+                Log.w(TAG, "Closing Play connection failed: ${closeError.javaClass.simpleName}")
+            }
+            throw e
+        }
+    }
+
+    private suspend fun queryProducts(productIds: List<String>): List<ProductDetails> {
+        val params = QueryProductDetailsParams.newBuilder()
+            .setProductList(productIds.map { id ->
+                QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(id)
+                    .setProductType(BillingClient.ProductType.SUBS)
+                    .build()
+            })
+            .build()
+        val result = client.queryProductDetails(params)
+        result.billingResult.requireSuccess("query products")
+        return result.productDetailsList.orEmpty()
+    }
+
+    private suspend fun queryPurchases(): List<Purchase> {
+        val params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS)
+            .includeSuspendedSubscriptions(true)
+            .build()
+        val result = client.queryPurchasesAsync(params)
+        result.billingResult.requireSuccess("query purchases")
+        return result.purchasesList
+    }
+
+    private suspend fun acknowledge(purchaseToken: String) {
+        val params = AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchaseToken).build()
+        client.acknowledgePurchase(params).requireSuccess("acknowledge")
     }
 
     /** Must be called under the service mutex, but listeners remain free to update ownership. */
@@ -256,7 +361,7 @@ class PlayBillingDataSource internal constructor(
                     // Only a query started after this checkout UI returned may release it.
                     // Neither callbacks nor inventory contents identify the originating checkout.
                     val completedCheckout = checkout?.takeIf { it.handedOff && it.uiReturned }
-                    val snapshot = adapter.queryPurchases()
+                    val snapshot = queryPurchases()
                     val current = revision == ownershipRevision
                     if (current) {
                         purchases.clear()
@@ -297,15 +402,15 @@ class PlayBillingDataSource internal constructor(
             try {
                 connect()
                 try {
-                    storeOperation("acknowledge") { adapter.acknowledge(purchaseToken) }
+                    storeOperation("acknowledge") { acknowledge(purchaseToken) }
                 } catch (e: BillingException) {
                     if (e.responseCode != BillingClient.BillingResponseCode.ITEM_NOT_OWNED) throw e
                     // Refresh Play's cache on ITEM_NOT_OWNED, including replay after a lost success.
                     val purchase = storeOperation("query acknowledgement ownership") {
-                        adapter.queryPurchases()
+                        queryPurchases()
                     }.firstOrNull { it.purchaseToken == purchaseToken }
                     if (purchase != null && !purchase.isAcknowledged) {
-                        storeOperation("acknowledge") { adapter.acknowledge(purchaseToken) }
+                        storeOperation("acknowledge") { acknowledge(purchaseToken) }
                     }
                 }
                 acknowledgedTokens += purchaseToken
@@ -386,7 +491,7 @@ class PlayBillingDataSource internal constructor(
                     purchase.purchaseState == Purchase.PurchaseState.PENDING
                 },
                 hasSuspendedSubscription = purchases.values.any { purchase -> purchase.isSuspended },
-                isReady = ownershipKnown && adapter.isReady,
+                isReady = ownershipKnown && isConnected,
                 isProcessing = serviceWork > 0 || checkout != null
             )
         }
