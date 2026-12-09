@@ -23,21 +23,29 @@ package media.valo.tower_android.ui.elements
 //  Tower_Android
 //
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import media.valo.tower_android.data.local.preferences.PreferencesManager
-import media.valo.tower_android.model.SubscriptionStatus
+import media.valo.tower_android.data.remote.billing.BillingRepository
+import media.valo.tower_android.model.TrialState
+import java.io.IOException
 import javax.inject.Inject
 
 /**
  * `ViewModel` for `Menu`.
  *
  * @param preferencesManager    `PreferencesManager` dependency.
+ * @param billingRepository     Current paid ownership, refreshed by the application root.
  */
 @HiltViewModel
 class MenuViewModel @Inject constructor(
-    preferencesManager: PreferencesManager
+    preferencesManager: PreferencesManager,
+    billingRepository: BillingRepository
 ) : ViewModel() {
 
     /**
@@ -62,11 +70,26 @@ class MenuViewModel @Inject constructor(
      */
     val lastNameFlow: Flow<String?> = preferencesManager.profileRepository.lastNameFlow
 
-    /**
-     * A `Flow` that emits where the user stands with regard to a subscription every time it
-     * changes.
-     */
-    val subscriptionStatusFlow: Flow<SubscriptionStatus> =
-        preferencesManager.settingsRepository.subscriptionStatusFlow
+    /** Paid ownership takes precedence over the live trial countdown. */
+    val subscriptionBadgeFlow: Flow<String?> = combine(
+        preferencesManager.settingsRepository.trialStateFlow.catch { error ->
+            if (error !is IOException) throw error
+            Log.w("MenuViewModel", "Could not read the trial state", error)
+            // Storage failure must not prevent navigation or hide known paid ownership.
+            emit(TrialState(remainingDays = null))
+        },
+        billingRepository.state
+    ) { trial, billing ->
+        when {
+            billing.ownedTier != null -> billing.ownedTier.title
+            billing.hasActiveSubscription -> "Abo aktiv"
+            billing.hasSuspendedSubscription -> "Abo ausgesetzt"
+            billing.hasPendingPurchase -> "Kauf ausstehend"
+            trial.isExpired -> "Kostenlos"
+            trial.remainingDays == null -> null
+            trial.remainingDays == 1 -> "Testphase: 1 Tag"
+            else -> "Testphase: ${trial.remainingDays} Tage"
+        }
+    }.distinctUntilChanged()
 
 }

@@ -25,7 +25,10 @@ package media.valo.tower_android
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
+import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 
 private const val API_ENDPOINT = "https://api.dev.tower-assist.de"
 
@@ -35,7 +38,10 @@ private const val API_ENDPOINT = "https://api.dev.tower-assist.de"
  * This starts out with static (but reasonable) values and keeps anything put into it in memory.
  * Use `DummySettingsDataSource` where writes should be discarded instead.
  */
-class FakeSettingsDataSource : SettingsDataSource {
+class FakeSettingsDataSource(
+    isFreshInstall: Boolean = true,
+    trialStartedAt: Long? = null
+) : SettingsDataSource {
 
     private val apiEndpoint = MutableStateFlow<String?>(API_ENDPOINT)
 
@@ -53,12 +59,19 @@ class FakeSettingsDataSource : SettingsDataSource {
         this.lastSeenNewsVersion.value = version
     }
 
-    private val trialStartedAt = MutableStateFlow<Long?>(null)
+    private val trialRecord = MutableStateFlow(
+        TrialRecord(trialStartedAt, expiredWithoutStart = trialStartedAt == null && !isFreshInstall)
+    )
+    private val trialMutex = Mutex()
 
-    override val trialStartedAtFlow: Flow<Long?> = trialStartedAt
+    override val trialRecordFlow: Flow<TrialRecord> = trialRecord
 
-    override suspend fun setTrialStartedAt(trialStartedAt: Long?) {
-        this.trialStartedAt.value = trialStartedAt
+    override suspend fun startTrialIfNeeded(now: Long) {
+        trialMutex.withLock {
+            if (trialRecord.value.startedAt == null && !trialRecord.value.expiredWithoutStart) {
+                trialRecord.value = TrialRecord(now, expiredWithoutStart = false)
+            }
+        }
     }
 
     private val trialNoticeSeen = MutableStateFlow<Boolean?>(null)
@@ -67,6 +80,14 @@ class FakeSettingsDataSource : SettingsDataSource {
 
     override suspend fun setTrialNoticeSeen(seen: Boolean?) {
         this.trialNoticeSeen.value = seen
+    }
+
+    private val trialExpiryNoticeSeen = MutableStateFlow<Boolean?>(null)
+
+    override val trialExpiryNoticeSeenFlow: Flow<Boolean?> = trialExpiryNoticeSeen
+
+    override suspend fun setTrialExpiryNoticeSeen(seen: Boolean?) {
+        trialExpiryNoticeSeen.value = seen
     }
 
 }

@@ -23,6 +23,11 @@ package media.valo.tower_android.data.remote.billing
 //  Tower_Android
 //
 
+import android.app.Activity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 
@@ -32,6 +37,19 @@ import media.valo.tower_android.model.SubscriptionTier
  * This answers with a made-up offer for every tier, so previews have something to show.
  */
 class DummyBillingDataSource : BillingDataSource {
+
+    private val mutableState = MutableStateFlow(BillingState(isReady = true))
+    override val state = mutableState.asStateFlow()
+
+    override suspend fun refreshPurchases() = Unit
+
+    override suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier) {
+        mutableState.update { it.copy(error = "Käufe sind in der Vorschau nicht verfügbar.") }
+    }
+
+    override fun clearError() {
+        mutableState.update { it.copy(error = null) }
+    }
 
     override suspend fun getSubscriptionOffers(): List<SubscriptionOffer> =
         SubscriptionTier.entries.map { tier ->

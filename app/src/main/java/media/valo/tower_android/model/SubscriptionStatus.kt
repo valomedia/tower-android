@@ -24,20 +24,15 @@ package media.valo.tower_android.model
 //
 
 /**
- * How many days the free trial lasts, as told to the user.
- *
- * This only feeds the notice on the pricing screen. Nothing tracks the trial's end yet: until
- * purchasing lands, a trial that has started is a trial that runs on, so `SubscriptionStatus`
- * never leaves `TRIAL` on its own.
+ * How many full 24-hour days the free trial lasts after the first connected call.
  */
 const val TRIAL_DURATION_DAYS = 10
 
 /**
  * Where the user stands with regard to a subscription.
  *
- * Purchasing is not implemented yet, so for now a user is either not on anything, or on the free
- * trial that starts with their first call. The trial has no end yet either, so this only ever
- * moves from `NONE` to `TRIAL`.
+ * This compatibility status describes the local trial, not a paid entitlement.
+ * It is informational and must never be used to gate calls.
  *
  * @param label The German label the menu shows next to the subscription item, or `null` when
  *              there is nothing to say. Unlike the other enums in this package this is not
@@ -54,11 +49,13 @@ enum class SubscriptionStatus(val label: String?) {
     NONE(label = null),
 
     /**
-     * The user has made their first call, which started the free trial.
-     *
-     * Until purchasing lands, the trial's end is not tracked, so this says that the trial has
-     * started, not that it is still running.
+     * The free trial is still running.
      */
-    TRIAL(label = "Testphase")
+    TRIAL(label = "Testphase"),
+
+    /**
+     * The trial has ended, or this is an upgrade without a recorded trial.
+     */
+    EXPIRED(label = "Testphase abgelaufen")
 
 }

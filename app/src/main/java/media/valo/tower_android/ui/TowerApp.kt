@@ -47,6 +47,7 @@ import androidx.navigation.toRoute
 import media.valo.tower_android.ui.elements.AppBar
 import media.valo.tower_android.ui.elements.Menu
 import media.valo.tower_android.ui.elements.RequirePermissions
+import media.valo.tower_android.ui.elements.TrialExpiryReminder
 import media.valo.tower_android.ui.routes.about.AboutScreen
 import media.valo.tower_android.ui.routes.call.CallScreen
 import media.valo.tower_android.ui.routes.call_history.CallHistoryScreen
@@ -180,10 +181,12 @@ fun TowerApp(navController: NavHostController) {
                     val pricingScreen: PricingScreen = backStackEntry.toRoute()
                     PricingScreen(
                         isTrialJustStarted = pricingScreen.isTrialJustStarted,
-                        modifier = modifier
+                        modifier = modifier,
+                        onContinue = { navController.popBackStack() }
                     )
                 }
             }
         }
     }
+    TrialExpiryReminder(navController = navController)
 }

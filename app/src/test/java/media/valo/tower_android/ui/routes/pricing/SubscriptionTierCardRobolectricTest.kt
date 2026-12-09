@@ -20,6 +20,7 @@ package media.valo.tower_android.ui.routes.pricing
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import media.valo.tower_android.model.SubscriptionOffer
@@ -50,7 +51,8 @@ class SubscriptionTierCardRobolectricTest {
             SubscriptionTierCard(
                 tier = SubscriptionTier.BASIC,
                 offer = offer,
-                isLoading = isLoading
+                isLoading = isLoading,
+                canPurchase = true
             )
         }
         composeTestRule.waitForIdle()
@@ -62,6 +64,7 @@ class SubscriptionTierCardRobolectricTest {
 
         composeTestRule.onNodeWithText("Basic").assertIsDisplayed()
         composeTestRule.onNodeWithText("Preis wird geladen…").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Basic abonnieren").assertIsNotEnabled()
     }
 
     @Test
@@ -70,6 +73,7 @@ class SubscriptionTierCardRobolectricTest {
 
         composeTestRule.onNodeWithText("Basic").assertIsDisplayed()
         composeTestRule.onNodeWithText("Preis derzeit nicht verfügbar").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Basic abonnieren").assertIsNotEnabled()
     }
 
     @Test

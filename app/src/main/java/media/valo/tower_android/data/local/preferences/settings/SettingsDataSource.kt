@@ -24,6 +24,10 @@ package media.valo.tower_android.data.local.preferences.settings
 //
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** An atomic snapshot, emitted only after trial eligibility has been durably migrated. */
+data class TrialRecord(val startedAt: Long?, val expiredWithoutStart: Boolean)
 
 /**
  * A data source for application-wide settings.
@@ -66,20 +70,19 @@ interface SettingsDataSource {
     suspend fun setLastSeenNewsVersion(version: String?)
 
     /**
-     * A `Flow` that emits when the free trial started every time it is updated.
-     *
-     * The trial starts with the first call that reaches the assistant, and this records that moment
-     * as milliseconds since the epoch. Until then, such as on a fresh install or for a user who has
-     * not called since updating to a version with subscriptions, this will emit `null`.
+     * Emits the timestamp and legacy-expiry marker together, after migration.
+     * Storage failures propagate; an unreadable record must not become a new trial.
      */
-    val trialStartedAtFlow: Flow<Long?>
+    val trialRecordFlow: Flow<TrialRecord>
+
+    /** A null timestamp alone does not distinguish an untracked upgrade from a fresh install. */
+    val trialStartedAtFlow: Flow<Long?> get() = trialRecordFlow.map { it.startedAt }
 
     /**
-     * Change when the free trial started.
-     *
-     * @param trialStartedAt    The start as milliseconds since the epoch, or `null` to unset it.
+     * Atomically migrate eligibility and record the first connected call, if eligible.
+     * Existing timestamps and ineligible-upgrade markers must never be overwritten.
      */
-    suspend fun setTrialStartedAt(trialStartedAt: Long?)
+    suspend fun startTrialIfNeeded(now: Long)
 
     /**
      * A `Flow` that emits whether the user has been told about the free trial every time it is
@@ -98,5 +101,10 @@ interface SettingsDataSource {
      * @param seen  Whether the notice has been shown, or `null` to unset it.
      */
     suspend fun setTrialNoticeSeen(seen: Boolean?)
+
+    /** Whether the separate expiry notice has been acknowledged. */
+    val trialExpiryNoticeSeenFlow: Flow<Boolean?>
+
+    suspend fun setTrialExpiryNoticeSeen(seen: Boolean?)
 
 }

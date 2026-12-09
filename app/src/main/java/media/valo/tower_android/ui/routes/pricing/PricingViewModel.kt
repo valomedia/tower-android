@@ -23,6 +23,7 @@ package media.valo.tower_android.ui.routes.pricing
 //  Tower_Android
 //
 
+import android.app.Activity
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -32,105 +33,174 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingException
 import media.valo.tower_android.data.remote.billing.BillingRepository
+import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
+import media.valo.tower_android.model.TrialState
 import media.valo.tower_android.utils.AppScope
 import java.io.IOException
 import javax.inject.Inject
 
-/**
- * Tag added to log messages related to the PricingViewModel.
- */
 private const val TAG = "PricingViewModel"
 
 /**
- * `ViewModel` for `PricingScreen`.
- *
- * The offers are fetched from the store once, when the `ViewModel` is created, so that the screen
- * being rebuilt (on rotation, say) does not ask the store again.
- *
- * @param billingRepository     `BillingRepository` dependency.
- * @param settingsRepository    `SettingsRepository` dependency.
- * @param appScope              Scope for work that has to outlive this screen.
+ * Store and trial presentation only; neither state is permission to make calls.
+ * Refresh once per navigation entry, not on every recomposition or foreground event.
+ * Collectors and refreshes stop when this ViewModel is cleared.
  */
 @HiltViewModel
 class PricingViewModel @Inject constructor(
     private val billingRepository: BillingRepository,
     private val settingsRepository: SettingsRepository,
-    @AppScope private val appScope: CoroutineScope
+    @param:AppScope private val appScope: CoroutineScope
 ) : ViewModel() {
 
     private val offersByTier = mutableStateMapOf<SubscriptionTier, SubscriptionOffer>()
+    private var trialJob: Job? = null
 
-    /**
-     * Whether the offers are still being fetched from the store.
-     */
-    var isLoading by mutableStateOf(true)
+    var billingState by mutableStateOf(billingRepository.state.value)
+        private set
+    var trialState by mutableStateOf<TrialState?>(null)
+        private set
+    var trialError by mutableStateOf<String?>(null)
+        private set
+    var isLoading by mutableStateOf(false)
+        private set
+    var isLaunchingPurchase by mutableStateOf(false)
+        private set
+    var offersError by mutableStateOf<String?>(null)
+        private set
+    var actionError by mutableStateOf<String?>(null)
         private set
 
     init {
-        viewModelScope.launch { loadOffers() }
+        viewModelScope.launch {
+            billingRepository.state.collect { billingState = it }
+        }
+        observeTrial()
+        refresh()
     }
 
-    /**
-     * What the store has to say about a tier.
-     *
-     * @param tier  The tier to look up.
-     * @return      The offer for the tier, or `null` while loading or if the store has none.
-     */
+    private fun observeTrial() {
+        if (trialJob?.isActive == true) return
+        trialJob = viewModelScope.launch {
+            settingsRepository.trialStateFlow.catch { error ->
+                if (error !is IOException) throw error
+                Log.w(TAG, "Could not read the trial state", error)
+                trialError = "Die verbleibende Testphase konnte nicht geladen werden."
+            }.collect {
+                trialState = it
+                trialError = null
+            }
+        }
+    }
+
     fun offerFor(tier: SubscriptionTier): SubscriptionOffer? = offersByTier[tier]
 
+    fun canPurchase(tier: SubscriptionTier): Boolean = canPurchase(tier, billingState)
+
+    private fun canPurchase(tier: SubscriptionTier, state: BillingState): Boolean =
+        !isLoading && !isLaunchingPurchase && offerFor(tier) != null &&
+            state.isReady && !state.isProcessing && !state.hasPendingPurchase &&
+            !state.hasActiveSubscription && !state.hasSuspendedSubscription
+
     /**
-     * Record that the user has been told that their first call started the free trial.
-     *
-     * The notice is owed from the first call until this is called, so that a first call ending out
-     * of sight (in picture-in-picture, say) still gets its notice on the next start.
-     *
-     * The write runs on the app scope rather than this `ViewModel`'s own, because both the screen
-     * and the `ViewModel` go away on a back press, and a notice that was shown should stay seen
-     * however quickly the user left. The settings being unwritable is not worth taking the screen
-     * down over, so that is only logged, and the next start shows the notice again.
+     * Retry prices and restore purchases together.
+     * Set the guard before launching so rapid taps cannot queue duplicate requests.
+     * Missing offers replace old data rather than leaving stale purchasable tiers behind.
      */
-    fun markTrialNoticeSeen() {
-        appScope.launch {
+    fun refresh() {
+        if (isLoading || isLaunchingPurchase) return
+        if (trialError != null) observeTrial()
+        isLoading = true
+        offersError = null
+        actionError = null
+        viewModelScope.launch {
             try {
-                settingsRepository.markTrialNoticeSeen()
-            } catch (e: IOException) {
-                Log.w(TAG, "Could not record the trial notice as seen", e)
+                try {
+                    billingRepository.refreshPurchases()
+                } catch (_: BillingException) {
+                    // BillingState owns restoration errors and clears them on recovery.
+                }
+                try {
+                    val offers = billingRepository.getSubscriptionOffers()
+                    offersByTier.clear()
+                    offersByTier.putAll(offers)
+                } catch (error: BillingException) {
+                    offersByTier.clear()
+                    offersError = "Preise konnten nicht geladen werden. Bitte versuche es erneut."
+                    Log.w(TAG, "Could not load the subscription offers", error)
+                }
+            } finally {
+                isLoading = false
             }
         }
     }
 
     /**
-     * Fetch the offers from the store.
-     *
-     * The store not answering is only logged, and the tiers are shown without a price. The store
-     * is asked again the next time the screen is opened, which is as much of a retry as there is
-     * for now.
-     *
-     * A tier the store answered without is logged as well, because a store that answers but
-     * leaves a tier out (one that is not published yet, say) looks the same on the screen as one
-     * that could not be reached, and would otherwise leave no trace.
+     * Called from the current screen's cancellable scope, never from viewModelScope or appScope.
+     * No Activity is stored in the ViewModel.
+     * Recheck authoritative ownership at click time, independently of the rendered button state.
      */
-    private suspend fun loadOffers() {
+    suspend fun purchase(activity: Activity, tier: SubscriptionTier) {
+        if (!canPurchase(tier, billingRepository.state.value)) return
+        if (activity.isFinishing || activity.isDestroyed) {
+            actionError = "Bitte öffne die Abonnementseite erneut, um den Kauf zu starten."
+            return
+        }
+        isLaunchingPurchase = true
+        actionError = null
         try {
-            offersByTier.putAll(billingRepository.getSubscriptionOffers())
-            logTiersWithoutOffer()
-        } catch (e: BillingException) {
-            Log.w(TAG, "Could not load the subscription offers", e)
+            billingRepository.launchPurchase(activity, tier)
+        } catch (_: BillingException) {
+            // BillingState owns purchase errors, including later callback recovery.
         } finally {
-            isLoading = false
+            isLaunchingPurchase = false
         }
     }
 
-    private fun logTiersWithoutOffer() {
-        for (tier in SubscriptionTier.entries - offersByTier.keys) {
-            Log.w(TAG, "The store returned no offer for $tier (${tier.productId})")
+    fun reportManagementUnavailable() {
+        actionError = "Google Play konnte nicht geöffnet werden. " +
+            "Verwalte dein Abo unter play.google.com/store/account/subscriptions."
+    }
+
+    fun clearError() {
+        billingRepository.clearError()
+        actionError = null
+        offersError = null
+    }
+
+    /**
+     * Explicitly choosing free never changes or cancels a purchase.
+     * The acknowledgement outlives navigation away from this screen.
+     */
+    fun continueFree() {
+        // Leaving pricing during the trial must not dismiss its future expiry reminder.
+        if (trialState?.isExpired != true) return
+        appScope.launch {
+            try {
+                settingsRepository.markTrialExpiryNoticeSeen()
+            } catch (error: IOException) {
+                Log.w(TAG, "Could not record the trial expiry notice as seen", error)
+            }
         }
     }
 
+    /** Record the first-call notice only while the actual trial is active. */
+    fun markTrialNoticeSeen() {
+        if ((trialState?.remainingDays ?: 0) <= 0) return
+        appScope.launch {
+            try {
+                settingsRepository.markTrialNoticeSeen()
+            } catch (error: IOException) {
+                Log.w(TAG, "Could not record the trial notice as seen", error)
+            }
+        }
+    }
 }

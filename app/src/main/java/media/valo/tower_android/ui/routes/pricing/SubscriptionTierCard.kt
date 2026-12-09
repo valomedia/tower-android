@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -90,13 +91,19 @@ private val SubscriptionTier.image: Int
  * @param offer     What the store has to say about the tier, if anything.
  * @param isLoading Whether the store is still being asked.
  * @param modifier  `Modifier` for this element.
+ * @param isOwned   Whether this is the user's active paid tier.
+ * @param canPurchase Whether ownership and store readiness allow a purchase.
+ * @param onPurchase Start checkout using the current host.
  */
 @Composable
 fun SubscriptionTierCard(
     tier: SubscriptionTier,
     offer: SubscriptionOffer?,
     isLoading: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOwned: Boolean = false,
+    canPurchase: Boolean = false,
+    onPurchase: () -> Unit = {}
 ) {
     OutlinedCard(
         border = BorderStroke(2.dp, tier.color),
@@ -144,6 +151,13 @@ fun SubscriptionTierCard(
                     style = MaterialTheme.typography.titleSmall
                 )
             }
+        }
+        Button(
+            onClick = onPurchase,
+            enabled = canPurchase && !isOwned && !isLoading && offer != null,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+        ) {
+            Text(if (isOwned) "Aktives Abo" else "${tier.title} abonnieren")
         }
     }
 }

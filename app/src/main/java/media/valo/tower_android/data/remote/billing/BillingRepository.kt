@@ -23,6 +23,9 @@ package media.valo.tower_android.data.remote.billing
 //  Tower_Android
 //
 
+import android.app.Activity
+import kotlinx.coroutines.flow.StateFlow
+import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 import javax.inject.Inject
@@ -35,6 +38,15 @@ import javax.inject.Inject
 class BillingRepository @Inject constructor(
     private val billingDataSource: BillingDataSource
 ) {
+
+    val state: StateFlow<BillingState> = billingDataSource.state
+
+    suspend fun refreshPurchases() = billingDataSource.refreshPurchases()
+
+    suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier) =
+        billingDataSource.launchPurchase(activity, tier)
+
+    fun clearError() = billingDataSource.clearError()
 
     /**
      * Fetch what the store has to say about the subscription tiers.

@@ -48,6 +48,7 @@ import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import media.valo.tower_android.ui.routes.home.HomeScreen
+import media.valo.tower_android.ui.routes.pricing.navigateToPricing
 import media.valo.tower_android.ui.screens.closed.ClosedScreenViewModel
 
 //
@@ -97,6 +98,7 @@ fun ClosedScreen(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
+        TextButton(onClick = { navController.navigateToPricing() }) { Text("Abos ansehen") }
         Text(
             currentSchedule,
             modifier = Modifier.padding(8.dp)

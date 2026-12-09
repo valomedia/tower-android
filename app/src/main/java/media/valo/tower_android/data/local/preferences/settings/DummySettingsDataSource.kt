@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.flow
 /**
  * A dummy implementation of `SettingsDataSource`.
  *
- * This discards anything put into it and will always emit `null` for all fields.
+ * This discards writes and represents a fresh install awaiting its first call.
  */
 class DummySettingsDataSource : SettingsDataSource {
 
@@ -41,12 +41,16 @@ class DummySettingsDataSource : SettingsDataSource {
 
     override suspend fun setLastSeenNewsVersion(version: String?) = Unit
 
-    override val trialStartedAtFlow: Flow<Long?> = flow { emit(null) }
+    override val trialRecordFlow: Flow<TrialRecord> = flow { emit(TrialRecord(null, false)) }
 
-    override suspend fun setTrialStartedAt(trialStartedAt: Long?) = Unit
+    override suspend fun startTrialIfNeeded(now: Long) = Unit
 
     override val trialNoticeSeenFlow: Flow<Boolean?> = flow { emit(null) }
 
     override suspend fun setTrialNoticeSeen(seen: Boolean?) = Unit
+
+    override val trialExpiryNoticeSeenFlow: Flow<Boolean?> = flow { emit(null) }
+
+    override suspend fun setTrialExpiryNoticeSeen(seen: Boolean?) = Unit
 
 }

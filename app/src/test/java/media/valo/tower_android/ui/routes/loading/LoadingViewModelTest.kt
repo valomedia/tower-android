@@ -19,13 +19,19 @@
 package media.valo.tower_android.ui.routes.loading
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import media.valo.tower_android.FakeCredentialDataSource
 import media.valo.tower_android.FakeProfileDataSource
 import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.FakeTowerDataSource
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
+import media.valo.tower_android.data.local.preferences.settings.FakeTrialClock
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
+import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
+import media.valo.tower_android.data.local.preferences.settings.TrialRecord
+import java.io.IOException
 import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.model.OpeningHours
 import media.valo.tower_android.model.Status
@@ -51,14 +57,16 @@ class LoadingViewModelTest {
 
     private val towerDataSource = FakeTowerDataSource()
     private val profileDataSource = FakeProfileDataSource()
-    private val settingsRepository = SettingsRepository(FakeSettingsDataSource())
+    private val settingsRepository = SettingsRepository(
+        FakeSettingsDataSource(), FakeTrialClock(TRIAL_STARTED_AT)
+    )
 
     /**
      * Build a `LoadingViewModel` on top of the fakes.
      *
      * A fresh `ViewModel` is built per call, so that a test can start the app more than once.
      */
-    private fun viewModel() = LoadingViewModel(
+    private fun viewModel(settingsRepository: SettingsRepository = this.settingsRepository) = LoadingViewModel(
         towerRepository = TowerRepository(towerDataSource),
         credentialRepository = CredentialRepository(FakeCredentialDataSource()),
         profileRepository = ProfileRepository(profileDataSource),
@@ -120,6 +128,42 @@ class LoadingViewModelTest {
             settingsRepository.markTrialNoticeSeen()
             assertEquals(StartupDestination.News, viewModel().resolveStartupDestination())
         }
+
+    @Test
+    fun `failed trial migration cannot keep an existing user from home`() = runBlocking {
+        val fake = FakeSettingsDataSource(isFreshInstall = false)
+        fake.setLastSeenNewsVersion(newestNewsVersion)
+        val settings = object : SettingsDataSource by fake {
+            override val trialRecordFlow = flow<TrialRecord> { throw IOException("Disk full") }
+        }
+
+        assertEquals(
+            StartupDestination.Home,
+            viewModel(SettingsRepository(settings)).resolveStartupDestination()
+        )
+    }
+
+    @Test
+    fun `unresponsive trial settings cannot indefinitely delay home`() = runBlocking {
+        val fake = FakeSettingsDataSource()
+        fake.setLastSeenNewsVersion(newestNewsVersion)
+        val settings = object : SettingsDataSource by fake {
+            override val trialRecordFlow = flow<TrialRecord> { awaitCancellation() }
+        }
+
+        assertEquals(
+            StartupDestination.Home,
+            viewModel(SettingsRepository(settings)).resolveStartupDestination()
+        )
+    }
+
+    @Test
+    fun `expired trial does not become a startup gate`() = runBlocking {
+        val settings = SettingsRepository(FakeSettingsDataSource(isFreshInstall = false))
+        settings.setLastSeenNewsVersion(newestNewsVersion)
+
+        assertEquals(StartupDestination.Home, viewModel(settings).resolveStartupDestination())
+    }
 
     @Test
     fun `holds the pricing at the gates like everything else`() = runBlocking {

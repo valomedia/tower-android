@@ -23,12 +23,34 @@ package media.valo.tower_android.data.remote.billing
 //  Tower_Android
 //
 
+import android.app.Activity
+import kotlinx.coroutines.flow.StateFlow
+import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
+import media.valo.tower_android.model.SubscriptionTier
 
 /**
  * A data source representing the store the subscriptions are sold through.
  */
 interface BillingDataSource {
+
+    val state: StateFlow<BillingState>
+
+    /**
+     * Restore current store ownership and durably schedule outstanding acknowledgements.
+     * Publish failures through [state]; successful restoration clears its own error.
+     */
+    suspend fun refreshPurchases()
+
+    /**
+     * Hand a new subscription purchase to Google Play.
+     * Returns after launch, not after checkout; observe [state] for the outcome.
+     * Existing (including suspended) or pending subscriptions cannot be replaced through this API.
+     * Launch failures are published through [state] before throwing [BillingException].
+     */
+    suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier)
+
+    fun clearError()
 
     /**
      * Fetch what the store has to say about the subscription tiers.
@@ -45,9 +67,14 @@ interface BillingDataSource {
 }
 
 /**
- * The store could not be asked about the subscriptions.
+ * A store operation failed.
  *
- * @param message   What went wrong, including the store's own debug message where there is one.
+ * @param message   A German user-facing explanation, without store debug data.
  * @param cause     What was thrown underneath, if anything was.
+ * @param responseCode Play's machine-readable failure code, when available.
  */
-class BillingException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class BillingException(
+    message: String,
+    cause: Throwable? = null,
+    val responseCode: Int? = null
+) : Exception(message, cause)

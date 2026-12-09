@@ -49,6 +49,9 @@ These instructions apply to the whole repository.
   ```
 
   Then prefer `./gradlew` for follow-up commands.
+  If the bootstrapping Gradle is too old to read `build.gradle.kts`,
+  restore the checked-in `distributionUrl` before invoking `./gradlew`;
+  otherwise bootstrapping silently replaces the pinned version with the old Gradle.
   Keep the task name qualified.
   `gradle.properties` enables configure-on-demand,
   so a bare `gradle wrapper` makes Gradle configure every project while searching for a matching
@@ -101,6 +104,42 @@ These instructions apply to the whole repository.
   `.idea/`,
   or `app/release/`.
 
+## Subscription behavior
+
+- Billing and trials are informational for calling.
+  Never gate or end calls based on trial expiry,
+  subscription ownership,
+  billing availability,
+  or advertised minute allowances.
+  The expiry reminder is dismissible and remembers acknowledgement.
+- Trial eligibility migration and first-call recording are atomic DataStore operations.
+  Preserve recorded timestamps;
+  untracked upgrades are expired,
+  not eligible for a restarted trial.
+- The billing data source is a singleton.
+  Purchase callbacks outlive pricing navigation;
+  a successful checkout launch is not a completed purchase.
+  Existing, suspended, or pending subscriptions prevent a second purchase.
+  Inventory queries must include suspended subscriptions;
+  Play omits them by default even though they can resume charging.
+  Show suspended ownership separately from active tiers.
+  In-app tier replacement is not implemented;
+  direct existing subscribers to Google Play management instead.
+- Pricing observes purchase and restoration errors through `BillingState.error`.
+  Do not copy them into UI-local errors that outlive repository recovery.
+- Confirmed callbacks enqueue acknowledgement independently of inventory refresh.
+  WorkManager owns acknowledgement attempts and durable exponential retries;
+  keep its Hilt worker factory and lazy scheduler initialization intact.
+  Work names must hash purchase tokens, never expose them.
+- Play purchase callbacks expose no checkout ID;
+  broadcasts can reach a replacement client late.
+  Callbacks update ownership globally but must never release a checkout reservation.
+  Release every handed-off reservation only after its own checkout UI finishes
+  and an inventory query started afterward succeeds.
+  Nonempty inventory does not prove that the current checkout UI has finished.
+  `CheckoutReturnObserver` relies on Billing's `ProxyBillingActivity` finishing lifecycle;
+  verify that boundary when upgrading Billing, rather than using a checkout timeout.
+
 ## Testing notes
 
 - Unit tests use JUnit 4.
@@ -116,6 +155,11 @@ These instructions apply to the whole repository.
   so the test factory for it lives under `app/src/test/java/com/android/billingclient/api`.
   Tests that map billing types need Robolectric,
   because the library uses `org.json` and `TextUtils`.
+  Use `PlayBillingAdapter` fakes for purchase lifecycle tests,
+  and keep purchase tokens out of diagnostics.
+- Inject `FakeTrialClock` into `SettingsRepository` for trial tests.
+  Advance it explicitly rather than waiting on wall time;
+  fixed historic timestamps are otherwise correctly treated as expired.
 - `android.util.Log` is not stubbed for plain unit tests
   (`unitTests.isReturnDefaultValues` is off),
   so any code path that logs needs a Robolectric test (`*RobolectricTest`),

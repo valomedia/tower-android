@@ -23,10 +23,16 @@ package media.valo.tower_android.data.local.preferences.settings
 //  Tower_Android
 //
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import media.valo.tower_android.model.SubscriptionStatus
+import media.valo.tower_android.model.TRIAL_DAY_MILLIS
+import media.valo.tower_android.model.TrialState
 import javax.inject.Inject
 
 private const val DEFAULT_API_ENDPOINT = "https://api.tower-assist.de"
@@ -36,9 +42,13 @@ private const val DEFAULT_API_ENDPOINT = "https://api.tower-assist.de"
  *
  * @param settingsDataSource    `SettingsDataSource` dependency.
  */
-class SettingsRepository @Inject constructor(
-    private val settingsDataSource: SettingsDataSource
+class SettingsRepository(
+    private val settingsDataSource: SettingsDataSource,
+    private val trialClock: TrialClock
 ) {
+
+    @Inject
+    constructor(settingsDataSource: SettingsDataSource) : this(settingsDataSource, SystemTrialClock)
 
     /**
      * A flow that emits the api endpoint for the TOWER api every time it is updated.
@@ -85,23 +95,42 @@ class SettingsRepository @Inject constructor(
         settingsDataSource.setLastSeenNewsVersion(version)
 
     /**
-     * A `Flow` that emits where the user stands with regard to a subscription every time it
-     * changes.
-     *
-     * Purchasing is not implemented yet, so this is `SubscriptionStatus.TRIAL` once the free trial
-     * has started and `SubscriptionStatus.NONE` before that.
+     * Informational trial state, never a call gate.
+     * Migration completes before the first emission.
+     * While collected, time alone updates the rounded-up day count and expiry.
+     * There is no timer before a trial starts, after expiry, or without a collector.
      */
-    val subscriptionStatusFlow: Flow<SubscriptionStatus> =
-        settingsDataSource.trialStartedAtFlow.map { trialStartedAt ->
-            if (trialStartedAt == null) SubscriptionStatus.NONE else SubscriptionStatus.TRIAL
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val trialStateFlow: Flow<TrialState> = settingsDataSource.trialRecordFlow.transformLatest { record ->
+        while (true) {
+            val state = TrialState.at(record.startedAt, record.expiredWithoutStart, trialClock.now())
+            emit(state)
+            val remainingDays = state.remainingDays ?: break
+            if (remainingDays == 0 || record.startedAt == null) break
+            val nextChange = TrialState.expiryAt(record.startedAt) -
+                (remainingDays - 1) * TRIAL_DAY_MILLIS
+            trialClock.awaitUntil(nextChange)
         }
+    }.distinctUntilChanged()
+
+    /** Compatibility enum for consumers that do not display the day count. */
+    val subscriptionStatusFlow: Flow<SubscriptionStatus> = trialStateFlow.map { state ->
+        when {
+            state.isExpired -> SubscriptionStatus.EXPIRED
+            state.remainingDays == null -> SubscriptionStatus.NONE
+            else -> SubscriptionStatus.TRIAL
+        }
+    }.distinctUntilChanged()
+
+    val trialExpiryNoticeSeenFlow: Flow<Boolean> =
+        settingsDataSource.trialExpiryNoticeSeenFlow.map { it == true }.distinctUntilChanged()
 
     /**
      * Get when the free trial started (if it has).
      *
      * @return The start as milliseconds since the epoch, or `null` if the trial has not started.
      */
-    suspend fun getTrialStartedAt(): Long? = settingsDataSource.trialStartedAtFlow.firstOrNull()
+    suspend fun getTrialStartedAt(): Long? = settingsDataSource.trialRecordFlow.first().startedAt
 
     /**
      * Start the free trial, unless it has started already.
@@ -112,21 +141,20 @@ class SettingsRepository @Inject constructor(
      * @param now   The current time as milliseconds since the epoch, recorded as the start if the
      *              trial has not started yet.
      */
-    suspend fun startTrialIfNeeded(now: Long) {
-        if (getTrialStartedAt() != null) { return }
-        settingsDataSource.setTrialStartedAt(now)
-    }
+    suspend fun startTrialIfNeeded(now: Long) = settingsDataSource.startTrialIfNeeded(now)
 
     /**
      * Whether the user has yet to be told that their first call started the free trial.
      *
-     * This is `true` from the moment the trial starts until the notice has been marked as seen,
-     * so a first call that ends out of sight still gets its notice on the next start.
+     * This is `true` from the moment the trial starts until the notice is seen or the trial expires.
+     * A first call that ends out of sight still gets its notice on the next start,
+     * but an expired trial must not be announced as just started.
      *
      * @return Whether the notice is still owed to the user.
      */
     suspend fun isTrialNoticePending(): Boolean =
-        getTrialStartedAt() != null && settingsDataSource.trialNoticeSeenFlow.firstOrNull() != true
+        settingsDataSource.trialNoticeSeenFlow.first() != true &&
+            (trialStateFlow.first().remainingDays ?: 0) > 0
 
     /**
      * Record that the user has been told that their first call started the free trial.
@@ -134,5 +162,8 @@ class SettingsRepository @Inject constructor(
      * Once recorded, the notice is no longer owed, and the pricing screen is left to the menu.
      */
     suspend fun markTrialNoticeSeen() = settingsDataSource.setTrialNoticeSeen(true)
+
+    /** Acknowledge expiry independently of the earlier trial-start notice. */
+    suspend fun markTrialExpiryNoticeSeen() = settingsDataSource.setTrialExpiryNoticeSeen(true)
 
 }

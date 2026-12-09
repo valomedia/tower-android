@@ -26,12 +26,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
+import media.valo.tower_android.data.local.preferences.settings.TrialRecord
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,16 +190,17 @@ private class TrialSettingsDataSource(
         trialStartGate?.complete(Unit)
     }
 
-    override val trialStartedAtFlow: Flow<Long?> = flow {
+    override val trialRecordFlow: Flow<TrialRecord> = flow {
         trialStartReadFailure?.let { throw it }
-        emitAll(delegate.trialStartedAtFlow)
+        emitAll(delegate.trialRecordFlow)
     }
 
-    override suspend fun setTrialStartedAt(trialStartedAt: Long?) {
+    override suspend fun startTrialIfNeeded(now: Long) {
+        if (delegate.trialRecordFlow.first().startedAt != null) return
         trialStartWrites++
         trialStartGate?.await()
         trialStartWriteFailure?.let { throw it }
-        delegate.setTrialStartedAt(trialStartedAt)
+        delegate.startTrialIfNeeded(now)
     }
 
 }

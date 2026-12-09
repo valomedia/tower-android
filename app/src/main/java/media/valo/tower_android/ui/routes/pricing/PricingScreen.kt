@@ -24,6 +24,11 @@ package media.valo.tower_android.ui.routes.pricing
 //
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,16 +38,30 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import media.valo.tower_android.data.local.preferences.settings.DummySettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
@@ -54,21 +73,13 @@ import media.valo.tower_android.model.TRIAL_DURATION_DAYS
 import media.valo.tower_android.ui.elements.AppBarPreview
 import media.valo.tower_android.utils.CoroutineScopeModule
 
-/**
- * Object for the navigation destination for the pricing screen.
- *
- * @param isTrialJustStarted    Whether the screen is shown because the user's first call has just
- *                              started their free trial.
- */
+/** Navigation metadata; the current trial state determines whether the notice is still valid. */
 @Serializable
 data class PricingScreen(val isTrialJustStarted: Boolean = false)
 
 /**
- * Screen with the subscription tiers and what they cost.
- *
- * @param isTrialJustStarted    Whether to tell the user that their free trial has just started.
- * @param modifier              `Modifier` for this element.
- * @param viewModel             `PricingViewModel` dependency.
+ * Subscription information and optional purchases, independent of the trial phase.
+ * [onContinue] leaves pricing after choosing free or returning with an existing subscription.
  */
 @Composable
 fun PricingScreen(
@@ -76,15 +87,35 @@ fun PricingScreen(
     modifier: Modifier = Modifier,
     viewModel: PricingViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
-                "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
-            }, null)
+            "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
+        }, null
+    ),
+    onContinue: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
+    val activity = LocalActivity.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var purchaseJob by remember(viewModel) { mutableStateOf<Job?>(null) }
+    val billing = viewModel.billingState
+    val trial = viewModel.trialState
+    val showTrialNotice = isTrialJustStarted && (trial?.remainingDays ?: 0) > 0
 
-    // Keyed on the argument so that an entry whose argument is replaced in place (see
-    // `navigateToPricing()`) still marks the notice seen if it ever flips to `true`.
-    LaunchedEffect(isTrialJustStarted) {
-        if (isTrialJustStarted) { viewModel.markTrialNoticeSeen() }
+    LaunchedEffect(viewModel, showTrialNotice) {
+        if (showTrialNotice) viewModel.markTrialNoticeSeen()
+    }
+    // Cancel suspended checkout preflight when this host disappears.
+    // A checkout already handed to Google Play remains owned by the billing repository.
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) purchaseJob?.cancel()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            purchaseJob?.cancel()
+        }
     }
 
     Column(
@@ -96,40 +127,154 @@ fun PricingScreen(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
-        if (isTrialJustStarted) {
+        if (showTrialNotice) {
             TrialNotice(modifier = Modifier.padding(8.dp).fillMaxWidth())
         }
-        // Purchasing is not implemented yet, so this must not send the user looking for a way to
-        // pick one of the cards below.
         Text(
-            "Jeden Monat bekommst du $FREE_MINUTES_PER_MONTH Minuten Fernassistenz geschenkt, "
-                    + "mit oder ohne Abo. "
-                    + "Wenn deine kostenlose Testphase vorbei ist, "
-                    + "und du mehr Minuten brauchst "
-                    + "kannst du hier eines unserer Abos wählen.",
+            text = when {
+                viewModel.trialError != null -> viewModel.trialError.orEmpty()
+                trial == null -> "Testphase wird geladen…"
+                trial.isExpired -> "Deine kostenlose Testphase ist beendet."
+                trial.remainingDays == null ->
+                    "Deine kostenlose Testphase beginnt mit deinem ersten verbundenen Anruf."
+                trial.remainingDays == 1 -> "Deine Testphase läuft noch 1 Tag."
+                else -> "Deine Testphase läuft noch ${trial.remainingDays} Tage."
+            },
             modifier = Modifier.padding(8.dp)
         )
+        Text(
+            "Jeden Monat bekommst du $FREE_MINUTES_PER_MONTH Minuten Fernassistenz geschenkt, " +
+                "mit oder ohne Abo. Wenn du mehr Minuten brauchst, kannst du jederzeit ein Abo " +
+                "wählen – auch vor oder während deiner kostenlosen Testphase.",
+            modifier = Modifier.padding(8.dp)
+        )
+        val ownedTier = billing.ownedTier
+        if (!billing.hasActiveSubscription && !billing.hasSuspendedSubscription) {
+            OutlinedButton(
+                onClick = {
+                    viewModel.continueFree()
+                    onContinue()
+                },
+                modifier = Modifier.padding(8.dp).fillMaxWidth()
+            ) {
+                Text("Kostenlos weiter nutzen")
+            }
+            if (billing.hasPendingPurchase) {
+                Text(
+                    "Kostenlos weiternutzen storniert keinen ausstehenden Kauf.",
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+        } else {
+            if (billing.hasActiveSubscription) {
+                Text(
+                    text = if (ownedTier != null) "Dein Abo ${ownedTier.title} ist aktiv." else "Dein Abo ist aktiv.",
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+            if (billing.hasSuspendedSubscription) {
+                Text(
+                    "Ein Abonnement ist pausiert oder ausgesetzt. Bitte verwalte es bei Google Play.",
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+            Text(
+                "Ein Tarifwechsel ist in der App nicht möglich. " +
+                    "Die kostenlose Nutzung kündigt kein bestehendes Abo; " +
+                    "verwalten oder kündigen kannst du es bei Google Play.",
+                modifier = Modifier.padding(8.dp)
+            )
+            OutlinedButton(
+                onClick = {
+                    val managedTier = ownedTier.takeUnless { billing.hasSuspendedSubscription }
+                    if (!openSubscriptionManagement(context, managedTier)) {
+                        viewModel.reportManagementUnavailable()
+                    }
+                },
+                modifier = Modifier.padding(8.dp).fillMaxWidth()
+            ) {
+                Text("Abo bei Google Play verwalten")
+            }
+            TextButton(onClick = onContinue) { Text("Zurück") }
+        }
+        if (billing.hasPendingPurchase) {
+            Text(
+                "Dein Kauf wartet auf Bestätigung durch Google Play. " +
+                    "Bitte schließe keinen weiteren Kauf ab.",
+                modifier = Modifier.padding(8.dp)
+            )
+        }
+        when {
+            viewModel.isLoading -> Text("Abos werden geladen…", Modifier.padding(8.dp))
+            billing.isProcessing || viewModel.isLaunchingPurchase ->
+                Text("Dein Kauf wird verarbeitet…", Modifier.padding(8.dp))
+            !billing.isReady -> Text(
+                "Google Play ist derzeit nicht verfügbar. Du kannst kostenlos weiter nutzen.",
+                Modifier.padding(8.dp)
+            )
+        }
+        val errors = listOfNotNull(
+            billing.error, viewModel.offersError, viewModel.actionError
+        ).distinct()
+        for (error in errors) {
+            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
+        }
+        if (errors.isNotEmpty()) {
+            TextButton(onClick = viewModel::clearError) { Text("Fehlermeldung schließen") }
+        }
+        OutlinedButton(
+            onClick = viewModel::refresh,
+            enabled = !viewModel.isLoading && !viewModel.isLaunchingPurchase,
+            modifier = Modifier.padding(8.dp).fillMaxWidth()
+        ) {
+            Text("Erneut laden / Käufe wiederherstellen")
+        }
         for (tier in SubscriptionTier.entries) {
             SubscriptionTierCard(
                 tier = tier,
                 offer = viewModel.offerFor(tier),
                 isLoading = viewModel.isLoading,
-                modifier = Modifier.padding(8.dp).fillMaxWidth()
+                modifier = Modifier.padding(8.dp).fillMaxWidth(),
+                isOwned = ownedTier == tier,
+                canPurchase = activity != null && viewModel.canPurchase(tier),
+                onPurchase = {
+                    if (activity != null && purchaseJob?.isActive != true &&
+                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    ) {
+                        purchaseJob = scope.launch { viewModel.purchase(activity, tier) }
+                    }
+                }
             )
         }
         Text(
-            "Erfolgsgarantie: wenn wir gemeinsam nicht erfolgreich waren, werden keine Minuten "
-                    + "verbraucht.",
+            "Erfolgsgarantie: wenn wir gemeinsam nicht erfolgreich waren, werden keine Minuten " +
+                "verbraucht.",
             modifier = Modifier.padding(8.dp)
         )
     }
 }
 
-/**
- * A note telling the user that their free trial has just started.
- *
- * @param modifier  `Modifier` for this element.
- */
+/** Open a known tier's Play page, or the subscription list when no active tier is known. */
+internal fun openSubscriptionManagement(context: Context, tier: SubscriptionTier?): Boolean {
+    val uri = Uri.parse("https://play.google.com/store/account/subscriptions").buildUpon()
+        .apply {
+            if (tier != null) {
+                appendQueryParameter("package", "media.valo.tower_android")
+                appendQueryParameter("sku", tier.productId)
+            }
+        }
+        .build()
+    return try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
+/** A note telling the user that their first connected call started the trial. */
 @Composable
 private fun TrialNotice(modifier: Modifier = Modifier) {
     Card(
@@ -139,8 +284,6 @@ private fun TrialNotice(modifier: Modifier = Modifier) {
         ),
         modifier = modifier
     ) {
-        // The notice leaves out that the call was the user's first, because for anyone who had
-        // the app before the trial existed it is only their first call since updating.
         Text(
             "Deine kostenlose Testphase hat begonnen und läuft $TRIAL_DURATION_DAYS Tage.",
             style = MaterialTheme.typography.titleSmall,
@@ -150,12 +293,8 @@ private fun TrialNotice(modifier: Modifier = Modifier) {
 }
 
 /**
- * Open the pricing screen from somewhere the user chose to go there, such as the menu.
- *
- * The pricing may already be up with the trial notice, which is the same destination with a
- * different argument. Pushing another copy would put the notice behind the back button, so the
- * entry that is up is kept and only its argument is replaced: the notice goes away, having been
- * shown, and back still leads where it led before.
+ * Open pricing from the menu without stacking another copy over an existing trial notice.
+ * Replacing the argument removes the notice, while back still leads where it led before.
  */
 fun NavController.navigateToPricing() {
     navigate(route = PricingScreen()) {
@@ -163,9 +302,6 @@ fun NavController.navigateToPricing() {
     }
 }
 
-/**
- * `Preview` for `PricingScreen`.
- */
 @Preview(showBackground = true, showSystemUi = true, locale = "de-rDE")
 @Composable
 @SuppressLint("ViewModelConstructorInComposable")
