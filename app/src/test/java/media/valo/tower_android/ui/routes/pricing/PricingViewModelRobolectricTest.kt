@@ -41,7 +41,6 @@ import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
-import media.valo.tower_android.model.TRIAL_DAY_MILLIS
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
 import media.valo.tower_android.ui.TrialExpiryViewModel
 import org.junit.After
@@ -56,6 +55,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
+import kotlin.time.Duration.Companion.days
 
 private val NOW get() = System.currentTimeMillis()
 private val testOffers = SubscriptionTier.entries.map {
@@ -325,14 +325,14 @@ class PricingViewModelRobolectricTest {
     @Test
     fun `trial refresh reads a fresh snapshot without billing effects`() {
         val billing = FakeBillingDataSource(testOffers)
-        var startedAt = NOW - 3 * TRIAL_DAY_MILLIS
+        var startedAt = NOW - 3.days.inWholeMilliseconds
         val settings = object : SettingsDataSource by FakeSettingsDataSource() {
             override val trialStartedAtFlow = flow { emit(startedAt) }
         }
         val vm = createViewModel(billing, settings)
         assertEquals(TRIAL_DURATION_DAYS - 3, vm.trialState?.remainingDays)
 
-        startedAt = NOW - TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS
+        startedAt = NOW - TRIAL_DURATION_DAYS.days.inWholeMilliseconds
         vm.refreshTrial()
         idle()
         assertEquals(0, vm.trialState?.remainingDays)

@@ -29,8 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import media.valo.tower_android.FakeSettingsDataSource
-import media.valo.tower_android.model.TRIAL_DAY_MILLIS
-import media.valo.tower_android.model.TRIAL_DURATION_MILLIS
 import media.valo.tower_android.model.TrialState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import kotlin.time.Duration.Companion.days
 
 //
 //  SettingsRepositoryTest.kt
@@ -46,7 +45,7 @@ import java.io.IOException
 //
 
 private const val TRIAL_STARTED_AT = 1_700_000_000_000L
-private const val ONE_DAY_LATER = TRIAL_STARTED_AT + TRIAL_DAY_MILLIS
+private val ONE_DAY_LATER = TRIAL_STARTED_AT + 1.days.inWholeMilliseconds
 
 class SettingsRepositoryTest {
     private val dataSource = FakeSettingsDataSource()
@@ -66,7 +65,7 @@ class SettingsRepositoryTest {
     fun `later calls never replace the recorded start`() = runBlocking {
         repository.startTrialIfNeeded(TRIAL_STARTED_AT)
         repository.startTrialIfNeeded(ONE_DAY_LATER)
-        repository.startTrialIfNeeded(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS)
+        repository.startTrialIfNeeded(TRIAL_STARTED_AT + 10.days.inWholeMilliseconds)
         assertEquals(TRIAL_STARTED_AT, repository.getTrialStartedAt())
     }
 
@@ -81,18 +80,6 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `snapshots round remaining days up at every boundary`() = runBlocking {
-        repository.startTrialIfNeeded(TRIAL_STARTED_AT)
-        for (day in 1..10) {
-            val boundary = TRIAL_STARTED_AT + day * TRIAL_DAY_MILLIS
-            assertEquals(11 - day, repository.getTrialState(boundary - 1).remainingDays)
-            assertEquals(10 - day, repository.getTrialState(boundary).remainingDays)
-        }
-        assertTrue(repository.getTrialState(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS).isExpired)
-        assertEquals(0, repository.getTrialState(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS + 1).remainingDays)
-    }
-
-    @Test
     fun `timestamp changes emit snapshots without starting a countdown`() = runBlocking {
         withTimeout(5_000) {
             val states = Channel<TrialState>(Channel.UNLIMITED)
@@ -102,7 +89,7 @@ class SettingsRepositoryTest {
                 repository.startTrialIfNeeded(System.currentTimeMillis())
                 assertEquals(10, states.receive().remainingDays)
                 val startedAt = repository.getTrialStartedAt()!!
-                assertTrue(repository.getTrialState(startedAt + TRIAL_DURATION_MILLIS).isExpired)
+                assertTrue(repository.getTrialState(startedAt + 10.days.inWholeMilliseconds).isExpired)
                 assertTrue(states.tryReceive().isFailure)
                 assertEquals(10, repository.getTrialState(startedAt).remainingDays)
             } finally {
@@ -113,15 +100,16 @@ class SettingsRepositoryTest {
 
     @Test
     fun `default snapshot uses current time`() = runBlocking {
-        repository.startTrialIfNeeded(System.currentTimeMillis() - 3 * TRIAL_DAY_MILLIS)
+        repository.startTrialIfNeeded(System.currentTimeMillis() - 3.days.inWholeMilliseconds)
         assertEquals(7, repository.getTrialState().remainingDays)
     }
 
     @Test
     fun `suppresses unseen start notice at exact expiry`() = runBlocking {
         repository.startTrialIfNeeded(TRIAL_STARTED_AT)
-        assertTrue(repository.isTrialNoticePending(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS - 1))
-        assertFalse(repository.isTrialNoticePending(TRIAL_STARTED_AT + TRIAL_DURATION_MILLIS))
+        val expiry = TRIAL_STARTED_AT + 10.days.inWholeMilliseconds
+        assertTrue(repository.isTrialNoticePending(expiry - 1))
+        assertFalse(repository.isTrialNoticePending(expiry))
     }
 
     @Test

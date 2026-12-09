@@ -52,7 +52,6 @@ import media.valo.tower_android.data.local.preferences.settings.SettingsDataSour
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
-import media.valo.tower_android.model.TRIAL_DAY_MILLIS
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
@@ -64,6 +63,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
+import kotlin.time.Duration.Companion.days
 
 //
 //  MenuRobolectricTest.kt
@@ -153,7 +153,7 @@ class MenuRobolectricTest {
 
         composeTestRule.runOnIdle {
             runBlocking { drawerState.snapTo(DrawerValue.Closed) }
-            startedAt = trialStartedAt - (TRIAL_DURATION_DAYS - 1) * TRIAL_DAY_MILLIS
+            startedAt = trialStartedAt - (TRIAL_DURATION_DAYS - 1).days.inWholeMilliseconds
         }
         composeTestRule.runOnIdle {
             runBlocking { drawerState.snapTo(DrawerValue.Open) }
@@ -162,7 +162,7 @@ class MenuRobolectricTest {
 
         composeTestRule.runOnIdle {
             lifecycleOwner.lifecycle.currentState = Lifecycle.State.CREATED
-            startedAt = trialStartedAt - TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS
+            startedAt = trialStartedAt - TRIAL_DURATION_DAYS.days.inWholeMilliseconds
         }
         composeTestRule.runOnIdle {
             lifecycleOwner.lifecycle.currentState = Lifecycle.State.RESUMED

@@ -23,11 +23,13 @@ package media.valo.tower_android.model
 //  Tower_Android
 //
 
+import kotlin.math.ceil
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
+
 /** Full 24-hour days after the first connected call. */
 const val TRIAL_DURATION_DAYS = 10
-
-internal const val TRIAL_DAY_MILLIS = 24 * 60 * 60 * 1_000L
-internal const val TRIAL_DURATION_MILLIS = TRIAL_DURATION_DAYS * TRIAL_DAY_MILLIS
 
 /**
  * Informational local trial state, never a permission to place a call.
@@ -45,15 +47,13 @@ data class TrialState(val remainingDays: Int?) {
     companion object {
         internal fun at(startedAt: Long?, now: Long): TrialState {
             if (startedAt == null) return TrialState(null)
-            // Saturate at the largest representable timestamp rather than overflow.
-            val expiresAt = expiryAt(startedAt)
-            if (now >= expiresAt) return TrialState(0)
             if (now <= startedAt) return TrialState(TRIAL_DURATION_DAYS)
-            val remainingMillis = expiresAt - now
-            return TrialState(((remainingMillis - 1) / TRIAL_DAY_MILLIS + 1).toInt())
+            val elapsedMillis = now - startedAt
+            // Overflow between ordered timestamps means more than a full trial has elapsed.
+            if (elapsedMillis < 0) return TrialState(0)
+            val remaining = (TRIAL_DURATION_DAYS.days - elapsedMillis.milliseconds)
+                .coerceAtLeast(Duration.ZERO)
+            return TrialState(ceil(remaining / 1.days).toInt())
         }
-
-        internal fun expiryAt(startedAt: Long): Long =
-            startedAt.coerceAtMost(Long.MAX_VALUE - TRIAL_DURATION_MILLIS) + TRIAL_DURATION_MILLIS
     }
 }

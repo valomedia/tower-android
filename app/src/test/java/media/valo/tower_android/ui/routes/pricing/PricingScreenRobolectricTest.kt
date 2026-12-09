@@ -55,7 +55,6 @@ import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
-import media.valo.tower_android.model.TRIAL_DAY_MILLIS
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +66,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.days
 
 //
 //  PricingScreenRobolectricTest.kt
@@ -296,7 +296,7 @@ class PricingScreenRobolectricTest {
     @Test
     fun `menu entry shows current remaining days including singular`() {
         val settings = SettingsRepository(FakeSettingsDataSource(
-            trialStartedAt = trialStartedAt - (TRIAL_DURATION_DAYS - 1) * TRIAL_DAY_MILLIS
+            trialStartedAt = trialStartedAt - (TRIAL_DURATION_DAYS - 1).days.inWholeMilliseconds
         ))
         showPricing(offers, settings = settings)
 
@@ -348,7 +348,7 @@ class PricingScreenRobolectricTest {
 
         composeTestRule.runOnIdle {
             lifecycleOwner.lifecycle.currentState = Lifecycle.State.CREATED
-            startedAt = trialStartedAt - 9 * TRIAL_DAY_MILLIS
+            startedAt = trialStartedAt - 9.days.inWholeMilliseconds
         }
         composeTestRule.runOnIdle {
             lifecycleOwner.lifecycle.currentState = Lifecycle.State.RESUMED
