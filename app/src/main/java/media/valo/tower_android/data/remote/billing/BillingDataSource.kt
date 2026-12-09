@@ -37,7 +37,7 @@ interface BillingDataSource {
     val state: StateFlow<BillingState>
 
     /**
-     * Restore current store ownership and durably schedule outstanding acknowledgements.
+     * Restore current store ownership and retry outstanding acknowledgements in this process.
      * Publish failures through [state]; successful restoration clears its own error.
      */
     suspend fun refreshPurchases()

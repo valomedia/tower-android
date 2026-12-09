@@ -98,16 +98,12 @@ class PlayBillingDataSource internal constructor(
     private val createClient: (PurchasesUpdatedListener) -> BillingClient,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
-    private val acknowledgementScheduler: PurchaseAcknowledgementScheduler,
     private val checkoutReturnObserver: CheckoutReturnObserver,
     private val operationTimeoutMillis: Long = OPERATION_TIMEOUT_MILLIS
 ) : BillingDataSource {
 
     @Inject
-    internal constructor(
-        @ApplicationContext context: Context,
-        acknowledgementScheduler: PurchaseAcknowledgementScheduler
-    ) : this(
+    internal constructor(@ApplicationContext context: Context) : this(
         { listener ->
             BillingClient.newBuilder(context.applicationContext)
                 .setListener(listener)
@@ -121,7 +117,6 @@ class PlayBillingDataSource internal constructor(
         },
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         Dispatchers.Main.immediate,
-        acknowledgementScheduler,
         AndroidCheckoutReturnObserver()
     )
 
@@ -131,6 +126,8 @@ class PlayBillingDataSource internal constructor(
     private val serviceMutex = Mutex()
     private val purchases = mutableMapOf<String, Purchase>()
     private val acknowledgedTokens = mutableSetOf<String>()
+    private val acknowledgingTokens = mutableSetOf<String>()
+    private val acknowledgementFailures = mutableSetOf<String>()
     private var ownershipRevision = 0L
     private var ownershipKnown = false
     private var serviceWork = 0
@@ -145,7 +142,7 @@ class PlayBillingDataSource internal constructor(
 
     private var checkout: Checkout? = null
 
-    // Inventory recovery must not erase a checkout result or a worker acknowledgement failure.
+    // Inventory recovery must not erase a checkout result or an acknowledgement failure.
     private var checkoutError: String? = null
         set(value) {
             field = value
@@ -377,47 +374,42 @@ class PlayBillingDataSource internal constructor(
         } catch (e: BillingException) {
             ownershipKnown = false
             throw e
+        } finally {
+            retryAcknowledgements()
         }
-        scheduleAcknowledgements(purchases.values.toList())
         refreshError = null
     }
 
-    private suspend fun scheduleAcknowledgements(updated: Collection<Purchase>) {
-        for (purchase in updated) {
-            if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED && !purchase.isAcknowledged &&
+    /**
+     * Acknowledge known purchased products in application scope, independently of inventory queries.
+     * Deduplicate in-flight/successful tokens; failures retry on the next refresh or foreground restore.
+     * There is no background retry guarantee after this process stops.
+     */
+    private fun retryAcknowledgements() {
+        val tokens = purchases.values.filter { purchase ->
+            purchase.purchaseState == Purchase.PurchaseState.PURCHASED && !purchase.isAcknowledged &&
                 purchase.purchaseToken !in acknowledgedTokens &&
                 purchase.products.any { SubscriptionTier.fromProductId(it) != null }
-            ) {
-                storeOperation("schedule acknowledgement") {
-                    acknowledgementScheduler.enqueue(purchase.purchaseToken)
-                }
-            }
-        }
-    }
-
-    /** WorkManager owns retries; this operation never depends on a successful inventory refresh. */
-    internal suspend fun acknowledgePurchase(purchaseToken: String) = withContext(dispatcher) {
-        serviceMutex.withLock {
-            if (purchaseToken in acknowledgedTokens) return@withLock
-            try {
-                connect()
+        }.map { it.purchaseToken }.toSet()
+        acknowledgementFailures.retainAll(tokens)
+        acknowledgementError = ACKNOWLEDGEMENT_ERROR.takeIf { acknowledgementFailures.isNotEmpty() }
+        for (token in tokens) {
+            if (!acknowledgingTokens.add(token)) continue
+            scope.launch(dispatcher) {
                 try {
-                    storeOperation("acknowledge") { acknowledge(purchaseToken) }
+                    if (!isConnected) serviceMutex.withLock { connect() }
+                    storeOperation("acknowledge") { acknowledge(token) }
+                    acknowledgedTokens += token
+                    acknowledgementFailures -= token
                 } catch (e: BillingException) {
-                    if (e.responseCode != BillingClient.BillingResponseCode.ITEM_NOT_OWNED) throw e
-                    // Refresh Play's cache on ITEM_NOT_OWNED, including replay after a lost success.
-                    val purchase = storeOperation("query acknowledgement ownership") {
-                        queryPurchases()
-                    }.firstOrNull { it.purchaseToken == purchaseToken }
-                    if (purchase != null && !purchase.isAcknowledged) {
-                        storeOperation("acknowledge") { acknowledge(purchaseToken) }
+                    val current = purchases[token]
+                    if (current?.purchaseState == Purchase.PurchaseState.PURCHASED && !current.isAcknowledged) {
+                        acknowledgementFailures += token
                     }
+                } finally {
+                    acknowledgingTokens -= token
+                    acknowledgementError = ACKNOWLEDGEMENT_ERROR.takeIf { acknowledgementFailures.isNotEmpty() }
                 }
-                acknowledgedTokens += purchaseToken
-                acknowledgementError = null
-            } catch (e: BillingException) {
-                acknowledgementError = ACKNOWLEDGEMENT_ERROR
-                throw e
             }
         }
     }
@@ -461,12 +453,7 @@ class PlayBillingDataSource internal constructor(
                 }
                 if (noNewCheckoutSinceReceipt) checkoutError = null
                 publishOwnership()
-                try {
-                    // Persist confirmed callback purchases even if reconciliation is unavailable.
-                    scheduleAcknowledgements(updated.orEmpty())
-                } catch (e: BillingException) {
-                    refreshError = e.message
-                }
+                retryAcknowledgements()
                 scope.launch(dispatcher) { refreshPurchases() }
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> checkoutError = null

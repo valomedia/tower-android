@@ -191,7 +191,6 @@ private class ConnectionFixture(scope: CoroutineScope) {
         },
         scope,
         scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
-        PurchaseAcknowledgementScheduler {},
         CheckoutReturnObserver { _, _ -> {} },
         operationTimeoutMillis = 100
     )

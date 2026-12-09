@@ -32,6 +32,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -66,7 +67,7 @@ class PlayBillingPurchasesRobolectricTest {
         adapter.inventory = listOf(purchase(autoRenewing = false))
 
         source.refreshPurchases()
-        acknowledgePending()
+        settle()
 
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertTrue(source.state.value.hasActiveSubscription)
@@ -127,7 +128,7 @@ class PlayBillingPurchasesRobolectricTest {
         }
         assertTrue(adapter.launches.isEmpty())
         assertTrue(adapter.productQueries.isEmpty())
-        assertTrue(scheduledTokens.isEmpty())
+        assertTrue(adapter.acknowledgements.isEmpty())
     }
 
     @Test
@@ -525,7 +526,6 @@ class PlayBillingPurchasesRobolectricTest {
         settle()
         assertFalse(source.state.value.hasPendingPurchase)
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
-        acknowledgePending()
         assertEquals(1, adapter.acknowledgements.size)
         assertTrue(source.state.value.isProcessing)
         completeCheckout()
@@ -533,35 +533,33 @@ class PlayBillingPurchasesRobolectricTest {
     }
 
     @Test
-    fun `acknowledgement failure preserves ownership and a worker retry succeeds without refresh`() = billingTest {
+    fun `acknowledgement failure preserves ownership and retries on foreground restoration`() = billingTest {
         adapter.inventory = listOf(purchase())
         adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
         source.refreshPurchases()
-        expectBillingFailure { acknowledgePending() }
+        settle()
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertTrue(source.state.value.isReady)
         assertNotNull(source.state.value.error)
         assertFalse(source.state.value.isProcessing)
 
         adapter.acknowledge = {}
-        acknowledgePending()
-        assertEquals(1, adapter.purchaseQueries)
+        BillingRepository(source).refreshPurchases()
+        settle()
+        assertEquals(2, adapter.purchaseQueries)
         assertEquals(2, adapter.acknowledgements.size)
-        assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertNull(source.state.value.error)
     }
 
     @Test
-    fun `checkout and refresh outcomes cannot erase a worker acknowledgement failure`() = billingTest {
+    fun `checkout outcomes cannot erase an unresolved acknowledgement failure`() = billingTest {
         adapter.inventory = listOf(purchase())
-        source.refreshPurchases()
         adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
-        expectBillingFailure { acknowledgePending() }
+        source.refreshPurchases()
+        settle()
         val acknowledgementError = source.state.value.error
         assertNotNull(acknowledgementError)
 
-        source.refreshPurchases()
-        assertEquals(acknowledgementError, source.state.value.error)
         adapter.update(BillingResponseCode.OK, adapter.inventory)
         settle()
         assertEquals(acknowledgementError, source.state.value.error)
@@ -570,45 +568,83 @@ class PlayBillingPurchasesRobolectricTest {
         assertEquals(acknowledgementError, source.state.value.error)
 
         adapter.acknowledge = {}
-        acknowledgePending()
+        source.refreshPurchases()
+        settle()
         assertNull(source.state.value.error)
     }
 
     @Test
-    fun `successful acknowledgement does not erase checkout or refresh failures`() = billingTest {
+    fun `failed refresh still retries acknowledgement without erasing checkout or refresh errors`() = billingTest {
         adapter.inventory = listOf(purchase())
-        source.refreshPurchases()
         adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
-        expectBillingFailure { acknowledgePending() }
-        adapter.update(BillingResponseCode.ERROR)
+        source.refreshPurchases()
+        settle()
+        adapter.update(BillingResponseCode.ITEM_UNAVAILABLE)
         settle()
         val checkoutError = source.state.value.error
         adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
-        source.refreshPurchases()
-
         adapter.acknowledge = {}
-        acknowledgePending()
+        source.refreshPurchases()
+        settle()
+        assertEquals(2, adapter.acknowledgements.size)
         assertEquals(checkoutError, source.state.value.error)
         adapter.update(BillingResponseCode.USER_CANCELED)
         settle()
         assertEquals(billingError(BillingResponseCode.ERROR), source.state.value.error)
-        source.clearError()
-        assertNull(source.state.value.error)
     }
 
     @Test
-    fun `ownership is published before acknowledgement completes`() = billingTest {
+    fun `ownership is published while acknowledgement is pending and duplicate attempts are deduplicated`() = billingTest {
         val acknowledged = CompletableDeferred<Unit>()
         adapter.inventory = listOf(purchase())
         adapter.acknowledge = { acknowledged.await() }
         source.refreshPurchases()
-        val worker = scope.launch { acknowledgePending() }
         settle()
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertFalse(source.state.value.isProcessing)
+        adapter.update(BillingResponseCode.OK, adapter.inventory)
+        source.refreshPurchases()
+        settle()
+        assertEquals(listOf("test-purchase"), adapter.acknowledgements)
         acknowledged.complete(Unit)
-        worker.join()
+        settle()
+        assertNull(source.state.value.error)
+    }
+
+    @Test
+    fun `application scope cancellation is not reported as an acknowledgement failure`() = billingTest {
+        val entered = CompletableDeferred<Unit>()
+        adapter.inventory = listOf(purchase())
+        adapter.acknowledge = {
+            entered.complete(Unit)
+            CompletableDeferred<Unit>().await()
+        }
+        source.refreshPurchases()
+        entered.await()
+        scope.coroutineContext[Job]!!.cancelAndJoin()
+        assertNull(source.state.value.error)
+        assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertFalse(source.state.value.isProcessing)
+    }
+
+    @Test
+    fun `one successful token does not hide another failed acknowledgement`() = billingTest {
+        adapter.inventory = listOf(
+            purchase(),
+            subscriptionPurchase(SubscriptionTier.BASIC.productId, token = "other-purchase")
+        )
+        adapter.acknowledge = { token ->
+            if (token == "test-purchase") throw BillingException("Bestätigung fehlgeschlagen.")
+        }
+        source.refreshPurchases()
+        settle()
+        assertNotNull(source.state.value.error)
+        assertEquals(2, adapter.acknowledgements.size)
+        adapter.acknowledge = {}
+        source.refreshPurchases()
+        settle()
+        assertEquals(listOf("test-purchase", "other-purchase", "test-purchase"), adapter.acknowledgements)
+        assertNull(source.state.value.error)
     }
 
     @Test
@@ -702,12 +738,13 @@ class PlayBillingPurchasesRobolectricTest {
         adapter.inventory = listOf(purchase())
         adapter.acknowledge = { CompletableDeferred<Unit>().await() }
         source.refreshPurchases()
-        expectBillingFailure { acknowledgePending() }
+        delay(100)
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertNotNull(source.state.value.error)
         assertFalse(source.state.value.isProcessing)
         adapter.acknowledge = {}
-        acknowledgePending()
+        source.refreshPurchases()
+        settle()
         assertNull(source.state.value.error)
     }
 
@@ -782,22 +819,35 @@ class PlayBillingPurchasesRobolectricTest {
     }
 
     @Test
-    fun `confirmed callback is scheduled and acknowledged even when inventory reconciliation fails`() = billingTest {
+    fun `confirmed callback is acknowledged even when inventory reconciliation fails`() = billingTest {
         adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
         adapter.update(BillingResponseCode.OK, listOf(purchase()))
         settle()
-        assertEquals(setOf("test-purchase"), scheduledTokens)
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertFalse(source.state.value.isReady)
-
-        acknowledgePending()
-
         assertEquals(listOf("test-purchase"), adapter.acknowledgements)
         assertEquals(1, adapter.purchaseQueries)
     }
 
     @Test
-    fun `only recognized confirmed unacknowledged purchases are scheduled`() = billingTest {
+    fun `confirmed callback is acknowledged without waiting for an in-flight inventory query`() = billingTest {
+        source.refreshPurchases()
+        val snapshot = CompletableDeferred<List<Purchase>>()
+        adapter.query = { snapshot.await() }
+        val refresh = scope.launch { source.refreshPurchases() }
+        settle()
+        adapter.update(BillingResponseCode.OK, listOf(purchase()))
+        settle()
+        assertEquals(listOf("test-purchase"), adapter.acknowledgements)
+        assertFalse(refresh.isCompleted)
+        adapter.query = { listOf(purchase()) }
+        snapshot.complete(emptyList())
+        refresh.join()
+        settle()
+    }
+
+    @Test
+    fun `only recognized confirmed unacknowledged purchases are acknowledged`() = billingTest {
         adapter.inventory = listOf(
             purchase(pending = true),
             subscriptionPurchase("unknown.product", token = "unknown"),
@@ -805,52 +855,68 @@ class PlayBillingPurchasesRobolectricTest {
         )
         adapter.update(BillingResponseCode.OK, adapter.inventory)
         settle()
-        assertTrue(scheduledTokens.isEmpty())
+        assertTrue(adapter.acknowledgements.isEmpty())
     }
 
     @Test
     fun `successful acknowledgement is not repeated for a stale inventory snapshot`() = billingTest {
         adapter.inventory = listOf(purchase())
         source.refreshPurchases()
-        acknowledgePending()
+        settle()
         source.refreshPurchases()
         adapter.update(BillingResponseCode.OK, adapter.inventory)
         settle()
-        assertTrue(scheduledTokens.isEmpty())
         assertEquals(listOf("test-purchase"), adapter.acknowledgements)
     }
 
     @Test
-    fun `worker can acknowledge persisted token without in-memory purchase state`() = billingTest {
-        adapter.query = { error("Acknowledgement must not query inventory first") }
-        source.acknowledgePurchase("persisted-token")
-        assertEquals(listOf("persisted-token"), adapter.acknowledgements)
-        assertEquals(0, adapter.purchaseQueries)
-    }
-
-    @Test
-    fun `item not owned refreshes Play cache and retries only a still unacknowledged purchase`() = billingTest {
+    fun `item not owned is recoverable on the next refresh`() = billingTest {
         adapter.inventory = listOf(purchase())
         adapter.acknowledge = {
             if (adapter.acknowledgements.size == 1) {
                 throw BillingException("Nicht gefunden", responseCode = BillingResponseCode.ITEM_NOT_OWNED)
             }
         }
-        source.acknowledgePurchase("test-purchase")
+        source.refreshPurchases()
+        settle()
+        assertNotNull(source.state.value.error)
+        source.refreshPurchases()
+        settle()
         assertEquals(2, adapter.acknowledgements.size)
-        assertEquals(1, adapter.purchaseQueries)
+        assertNull(source.state.value.error)
     }
 
     @Test
-    fun `lost acknowledgement response can recover after purchase was removed or already acknowledged`() = billingTest {
-        adapter.acknowledge = {
-            throw BillingException("Nicht gefunden", responseCode = BillingResponseCode.ITEM_NOT_OWNED)
+    fun `lost acknowledgement response recovers when Play reports acknowledged or absent`() {
+        for (inventory in listOf(emptyList(), listOf(purchase(acknowledged = true)))) billingTest {
+            adapter.inventory = listOf(purchase())
+            adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
+            source.refreshPurchases()
+            settle()
+            assertNotNull(source.state.value.error)
+            adapter.inventory = inventory
+            source.refreshPurchases()
+            settle()
+            assertEquals(listOf("test-purchase"), adapter.acknowledgements)
+            assertNull(source.state.value.error)
         }
-        source.acknowledgePurchase("removed-token")
-        adapter.inventory = listOf(purchase(acknowledged = true))
-        source.acknowledgePurchase("test-purchase")
-        assertEquals(listOf("removed-token", "test-purchase"), adapter.acknowledgements)
-        assertNull(source.state.value.error)
+    }
+
+    @Test
+    fun `late acknowledgement failure cannot resurrect an error after Play reports resolution`() {
+        for (inventory in listOf(emptyList(), listOf(purchase(acknowledged = true)))) billingTest {
+            val answer = CompletableDeferred<Unit>()
+            adapter.inventory = listOf(purchase())
+            adapter.acknowledge = { answer.await() }
+            source.refreshPurchases()
+            settle()
+            adapter.inventory = inventory
+            source.refreshPurchases()
+            answer.completeExceptionally(BillingException("Bestätigung fehlgeschlagen."))
+            settle()
+            assertEquals(listOf("test-purchase"), adapter.acknowledgements)
+            assertNull(source.state.value.error)
+        }
     }
 
     @Test
@@ -966,7 +1032,6 @@ private class Fixture(
     private val clients: List<TestBillingClient>,
     val scope: CoroutineScope,
     val activity: Activity,
-    val scheduledTokens: MutableSet<String>,
     val checkoutObserver: FakeCheckoutReturnObserver
 ) {
     val adapter: TestBillingClient get() = clients.last()
@@ -974,13 +1039,6 @@ private class Fixture(
     suspend fun completeCheckout() {
         checkoutObserver.onReturned!!()
         settle()
-    }
-
-    suspend fun acknowledgePending() {
-        for (token in scheduledTokens.toList()) {
-            source.acknowledgePurchase(token)
-            scheduledTokens.remove(token)
-        }
     }
 }
 
@@ -997,7 +1055,6 @@ private fun billingTest(timeout: Long = 2_000, block: suspend Fixture.() -> Unit
     val job = SupervisorJob()
     val scope = CoroutineScope(job + dispatcher)
     val clients = mutableListOf<TestBillingClient>()
-    val tokens = linkedSetOf<String>()
     val observer = FakeCheckoutReturnObserver()
     val source = PlayBillingDataSource(
         { listener ->
@@ -1006,11 +1063,11 @@ private fun billingTest(timeout: Long = 2_000, block: suspend Fixture.() -> Unit
                 products = listOf(product())
             }.also { clients += it }
         }, scope, dispatcher,
-        PurchaseAcknowledgementScheduler { tokens += it }, observer, timeout
+        observer, timeout
     )
     val controller = Robolectric.buildActivity(Activity::class.java).setup()
     try {
-        withTimeout(10_000) { Fixture(source, clients, scope, controller.get(), tokens, observer).block() }
+        withTimeout(10_000) { Fixture(source, clients, scope, controller.get(), observer).block() }
     } finally {
         job.cancelAndJoin()
         controller.pause().stop().destroy()
