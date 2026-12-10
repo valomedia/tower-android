@@ -43,6 +43,15 @@ data class ReleaseNotes(
  */
 val releaseNotes: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "1.6.0",
+        changes = """
+            Ab sofort kannst du dein Minutenpaket direkt in der App auswählen und kaufen.
+            Du findest die Pakete unter „Abo“.
+            Außerdem haben wir wie bei jedem Update kleine Fehler behoben
+            und die App etwas schneller gemacht.
+            """
+    ),
+    ReleaseNotes(
         version = "1.5.0",
         changes = """
             Kurz nach dem letzten Update folgt der nächste Schritt:
