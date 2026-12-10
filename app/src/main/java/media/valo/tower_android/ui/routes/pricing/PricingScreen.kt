@@ -37,12 +37,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -90,6 +95,8 @@ data class PricingScreen(val isTrialJustStarted: Boolean = false)
  * New subscriptions can be purchased before, during, or after the local trial.
  * Free continuation is a local navigation action, available offline.
  * Known active and suspended subscriptions expose Play management instead.
+ * Pull-to-refresh reloads trial status, ownership, and offers;
+ * accessibility services expose the same operation as a named action.
  *
  * @param isTrialJustStarted Request and acknowledge the first-call notice while the trial is active.
  * @param snackbarHostState App-level host for dismissible purchase, price, and trial-read failures.
@@ -99,6 +106,7 @@ data class PricingScreen(val isTrialJustStarted: Boolean = false)
  * shown for an active or suspended subscription.
  * The host supplies navigation; the default callback leaves the screen in place.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PricingScreen(
     isTrialJustStarted: Boolean,
@@ -157,130 +165,138 @@ fun PricingScreen(
         }
     }
 
-    Column(
-        modifier = modifier.verticalScroll(scrollState),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            "Unsere Abos",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(8.dp)
-        )
-        if (showTrialNotice) {
-            TrialNotice(modifier = Modifier.padding(8.dp).fillMaxWidth())
+    PullToRefreshBox(
+        isRefreshing = viewModel.isLoading,
+        onRefresh = viewModel::refresh,
+        modifier = modifier.semantics {
+            if (!viewModel.isLoading && !viewModel.isLaunchingPurchase) {
+                customActions = listOf(
+                    CustomAccessibilityAction("Abos aktualisieren und Käufe wiederherstellen") {
+                        viewModel.refresh()
+                        true
+                    }
+                )
+            }
         }
-        if (trial != null) {
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
-                text = when {
-                    trial.isExpired -> "Deine kostenlose Testphase ist beendet."
-                    trial.remainingDays == null ->
-                        "Deine kostenlose Testphase beginnt mit deinem ersten verbundenen Anruf."
-                    trial.remainingDays == 1 -> "Deine Testphase läuft noch 1 Tag."
-                    else -> "Deine Testphase läuft noch ${trial.remainingDays} Tage."
-                },
+                "Unsere Abos",
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(8.dp)
             )
-        }
-        Text(
-            "Jeden Monat bekommst du $FREE_MINUTES_PER_MONTH Minuten Fernassistenz geschenkt, " +
-                "mit oder ohne Abo. Wenn du mehr Minuten brauchst, kannst du jederzeit ein Abo " +
-                "wählen – auch vor oder während deiner kostenlosen Testphase.",
-            modifier = Modifier.padding(8.dp)
-        )
-        val ownedTier = billing.ownedTier
-        if (!billing.hasActiveSubscription && !billing.hasSuspendedSubscription) {
-            OutlinedButton(
-                onClick = {
-                    viewModel.continueFree()
-                    onContinue()
-                },
-                modifier = Modifier.padding(8.dp).fillMaxWidth()
-            ) {
-                Text("Kostenlos weiter nutzen")
+            if (showTrialNotice) {
+                TrialNotice(modifier = Modifier.padding(8.dp).fillMaxWidth())
+            }
+            if (trial != null) {
+                Text(
+                    text = when {
+                        trial.isExpired -> "Deine kostenlose Testphase ist beendet."
+                        trial.remainingDays == null ->
+                            "Deine kostenlose Testphase beginnt mit deinem ersten verbundenen Anruf."
+                        trial.remainingDays == 1 -> "Deine Testphase läuft noch 1 Tag."
+                        else -> "Deine Testphase läuft noch ${trial.remainingDays} Tage."
+                    },
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+            Text(
+                "Jeden Monat bekommst du $FREE_MINUTES_PER_MONTH Minuten Fernassistenz geschenkt, " +
+                    "mit oder ohne Abo. Wenn du mehr Minuten brauchst, kannst du jederzeit ein Abo " +
+                    "wählen – auch vor oder während deiner kostenlosen Testphase.",
+                modifier = Modifier.padding(8.dp)
+            )
+            val ownedTier = billing.ownedTier
+            if (!billing.hasActiveSubscription && !billing.hasSuspendedSubscription) {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.continueFree()
+                        onContinue()
+                    },
+                    modifier = Modifier.padding(8.dp).fillMaxWidth()
+                ) {
+                    Text("Kostenlos weiter nutzen")
+                }
+                if (billing.hasPendingPurchase) {
+                    Text(
+                        "Kostenlos weiternutzen storniert keinen ausstehenden Kauf.",
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            } else {
+                if (billing.hasActiveSubscription) {
+                    Text(
+                        text = if (ownedTier != null) "Dein Abo ${ownedTier.title} ist aktiv." else "Dein Abo ist aktiv.",
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+                if (billing.hasSuspendedSubscription) {
+                    Text(
+                        "Ein Abonnement ist pausiert oder ausgesetzt. Bitte verwalte es bei Google Play.",
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+                Text(
+                    "Ein Tarifwechsel ist in der App nicht möglich. " +
+                        "Die kostenlose Nutzung kündigt kein bestehendes Abo; " +
+                        "verwalten oder kündigen kannst du es bei Google Play.",
+                    modifier = Modifier.padding(8.dp)
+                )
+                OutlinedButton(
+                    onClick = {
+                        val managedTier = ownedTier.takeUnless { billing.hasSuspendedSubscription }
+                        if (!openSubscriptionManagement(context, managedTier)) {
+                            viewModel.reportManagementUnavailable()
+                        }
+                    },
+                    modifier = Modifier.padding(8.dp).fillMaxWidth()
+                ) {
+                    Text("Abo bei Google Play verwalten")
+                }
+                TextButton(onClick = onContinue) { Text("Zurück") }
             }
             if (billing.hasPendingPurchase) {
                 Text(
-                    "Kostenlos weiternutzen storniert keinen ausstehenden Kauf.",
+                    "Dein Kauf wartet auf Bestätigung durch Google Play. " +
+                        "Bitte schließe keinen weiteren Kauf ab.",
                     modifier = Modifier.padding(8.dp)
                 )
             }
-        } else {
-            if (billing.hasActiveSubscription) {
-                Text(
-                    text = if (ownedTier != null) "Dein Abo ${ownedTier.title} ist aktiv." else "Dein Abo ist aktiv.",
-                    modifier = Modifier.padding(8.dp)
+            when {
+                viewModel.isLoading -> Text("Abos werden geladen…", Modifier.padding(8.dp))
+                billing.isProcessing || viewModel.isLaunchingPurchase ->
+                    Text("Dein Kauf wird verarbeitet…", Modifier.padding(8.dp))
+                !billing.isReady -> Text(
+                    "Google Play ist derzeit nicht verfügbar. Du kannst kostenlos weiter nutzen.",
+                    Modifier.padding(8.dp)
                 )
             }
-            if (billing.hasSuspendedSubscription) {
-                Text(
-                    "Ein Abonnement ist pausiert oder ausgesetzt. Bitte verwalte es bei Google Play.",
-                    modifier = Modifier.padding(8.dp)
+            for (tier in SubscriptionTier.entries) {
+                SubscriptionTierCard(
+                    tier = tier,
+                    offer = viewModel.offerFor(tier),
+                    isLoading = viewModel.isLoading,
+                    modifier = Modifier.padding(8.dp).fillMaxWidth(),
+                    isOwned = ownedTier == tier,
+                    canPurchase = activity != null && viewModel.canPurchase(tier),
+                    onPurchase = {
+                        if (activity != null && purchaseJob?.isActive != true &&
+                            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        ) {
+                            purchaseJob = scope.launch { viewModel.purchase(activity, tier) }
+                        }
+                    }
                 )
             }
             Text(
-                "Ein Tarifwechsel ist in der App nicht möglich. " +
-                    "Die kostenlose Nutzung kündigt kein bestehendes Abo; " +
-                    "verwalten oder kündigen kannst du es bei Google Play.",
-                modifier = Modifier.padding(8.dp)
-            )
-            OutlinedButton(
-                onClick = {
-                    val managedTier = ownedTier.takeUnless { billing.hasSuspendedSubscription }
-                    if (!openSubscriptionManagement(context, managedTier)) {
-                        viewModel.reportManagementUnavailable()
-                    }
-                },
-                modifier = Modifier.padding(8.dp).fillMaxWidth()
-            ) {
-                Text("Abo bei Google Play verwalten")
-            }
-            TextButton(onClick = onContinue) { Text("Zurück") }
-        }
-        if (billing.hasPendingPurchase) {
-            Text(
-                "Dein Kauf wartet auf Bestätigung durch Google Play. " +
-                    "Bitte schließe keinen weiteren Kauf ab.",
+                "Erfolgsgarantie: wenn wir gemeinsam nicht erfolgreich waren, werden keine Minuten " +
+                    "verbraucht.",
                 modifier = Modifier.padding(8.dp)
             )
         }
-        when {
-            viewModel.isLoading -> Text("Abos werden geladen…", Modifier.padding(8.dp))
-            billing.isProcessing || viewModel.isLaunchingPurchase ->
-                Text("Dein Kauf wird verarbeitet…", Modifier.padding(8.dp))
-            !billing.isReady -> Text(
-                "Google Play ist derzeit nicht verfügbar. Du kannst kostenlos weiter nutzen.",
-                Modifier.padding(8.dp)
-            )
-        }
-        OutlinedButton(
-            onClick = viewModel::refresh,
-            enabled = !viewModel.isLoading && !viewModel.isLaunchingPurchase,
-            modifier = Modifier.padding(8.dp).fillMaxWidth()
-        ) {
-            Text("Erneut laden / Käufe wiederherstellen")
-        }
-        for (tier in SubscriptionTier.entries) {
-            SubscriptionTierCard(
-                tier = tier,
-                offer = viewModel.offerFor(tier),
-                isLoading = viewModel.isLoading,
-                modifier = Modifier.padding(8.dp).fillMaxWidth(),
-                isOwned = ownedTier == tier,
-                canPurchase = activity != null && viewModel.canPurchase(tier),
-                onPurchase = {
-                    if (activity != null && purchaseJob?.isActive != true &&
-                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    ) {
-                        purchaseJob = scope.launch { viewModel.purchase(activity, tier) }
-                    }
-                }
-            )
-        }
-        Text(
-            "Erfolgsgarantie: wenn wir gemeinsam nicht erfolgreich waren, werden keine Minuten " +
-                "verbraucht.",
-            modifier = Modifier.padding(8.dp)
-        )
     }
 }
 

@@ -25,6 +25,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -43,6 +50,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -54,6 +62,7 @@ import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
+import media.valo.tower_android.data.remote.billing.BillingDataSource
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
@@ -152,7 +161,7 @@ class PricingScreenRobolectricTest {
     private fun showPricing(
         offers: List<SubscriptionOffer>?,
         isTrialJustStarted: Boolean = false,
-        billing: FakeBillingDataSource = FakeBillingDataSource(offers),
+        billing: BillingDataSource = FakeBillingDataSource(offers),
         settings: SettingsRepository = settingsRepository,
         onContinue: () -> Unit = {}
     ): PricingViewModel {
@@ -486,7 +495,7 @@ class PricingScreenRobolectricTest {
     }
 
     @Test
-    fun `billing error offers retry and restore recovers purchases and prices`() {
+    fun `pull to refresh restores purchases and prices after a billing error`() {
         val billing = FakeBillingDataSource(null).apply { refreshError = "Keine Verbindung" }
         showPricing(null, billing = billing)
         composeTestRule.onNodeWithText("Keine Verbindung", substring = true).assertIsDisplayed()
@@ -496,11 +505,63 @@ class PricingScreenRobolectricTest {
             billing.offers = offers
             billing.refreshError = null
         }
-        composeTestRule.onNodeWithText("Erneut laden / Käufe wiederherstellen")
-            .performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Erneut laden / Käufe wiederherstellen").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Unsere Abos").performScrollTo()
+        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
 
         assertAllPurchasesEnabled()
         composeTestRule.onNodeWithText("Keine Verbindung", substring = true).assertDoesNotExist()
+        composeTestRule.runOnIdle { assertEquals(2, billing.refreshCount) }
+    }
+
+    @Test
+    fun `refresh indicator tracks a single restoration and stops after failure`() {
+        val fake = FakeBillingDataSource(offers)
+        var ready = CompletableDeferred(Unit)
+        var refreshes = 0
+        val billing = object : BillingDataSource by fake {
+            override suspend fun refreshPurchases() {
+                refreshes++
+                ready.await()
+                fake.refreshPurchases()
+            }
+        }
+        val vm = showPricing(offers, billing = billing)
+        composeTestRule.runOnIdle { ready = CompletableDeferred() }
+        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        composeTestRule.runOnIdle {
+            assertTrue(vm.isLoading)
+            assertEquals(2, refreshes)
+        }
+        composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .assertDoesNotExist()
+        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        composeTestRule.runOnIdle {
+            assertEquals(2, refreshes)
+            fake.refreshError = "Keine Verbindung"
+            ready.complete(Unit)
+        }
+        composeTestRule.runOnIdle { assertFalse(vm.isLoading) }
+        composeTestRule.onNodeWithText("Keine Verbindung").assertIsDisplayed()
+        composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .assertExists()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `accessibility refresh action restores ownership and reloads trial days`() {
+        var startedAt = trialStartedAt
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow { emit(startedAt) }
+        }
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing, settings = SettingsRepository(settings))
+        composeTestRule.runOnIdle { startedAt = 0L }
+
+        composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .performCustomAccessibilityActionWithLabel("Abos aktualisieren und Käufe wiederherstellen")
+
+        composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.").assertIsDisplayed()
         composeTestRule.runOnIdle { assertEquals(2, billing.refreshCount) }
     }
 
