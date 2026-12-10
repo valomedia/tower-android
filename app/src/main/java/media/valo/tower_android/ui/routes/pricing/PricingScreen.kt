@@ -43,7 +43,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -102,8 +101,7 @@ data class PricingScreen(val isTrialJustStarted: Boolean = false)
  * @param snackbarHostState App-level host for dismissible purchase, price, and trial-read failures.
  * @param modifier Layout modifier for the pricing content.
  * @param viewModel Store and trial presentation state, retained across configuration changes.
- * @param onContinue Leave pricing after "Kostenlos weiter nutzen" or the "Zurück" button
- * shown for an active or suspended subscription.
+ * @param onContinue Leave pricing after "Kostenlos weiter nutzen".
  * The host supplies navigation; the default callback leaves the screen in place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -256,7 +254,6 @@ fun PricingScreen(
                 ) {
                     Text("Abo bei Google Play verwalten")
                 }
-                TextButton(onClick = onContinue) { Text("Zurück") }
             }
             if (billing.hasPendingPurchase) {
                 Text(

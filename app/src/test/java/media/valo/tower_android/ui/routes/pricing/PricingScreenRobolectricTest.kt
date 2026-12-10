@@ -417,7 +417,7 @@ class PricingScreenRobolectricTest {
     }
 
     @Test
-    fun `owned tier offers management and back instead of misleading free choice`() {
+    fun `owned tier offers management with standard navigation instead of free choice`() {
         val billing = FakeBillingDataSource(
             offers, BillingState(ownedTier = SubscriptionTier.BASIC, isReady = true)
         )
@@ -432,9 +432,9 @@ class PricingScreenRobolectricTest {
         composeTestRule.onNodeWithText("Aktives Abo").assertIsNotEnabled()
         composeTestRule.onNodeWithText("Mini abonnieren").assertIsNotEnabled()
         composeTestRule.onNodeWithText("Power abonnieren").assertIsNotEnabled()
-        composeTestRule.onNodeWithText("Zurück").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
         composeTestRule.runOnIdle {
-            assertTrue(continued)
+            assertFalse(continued)
             assertFalse(runBlocking { settingsRepository.trialExpiryNoticeSeenFlow.first() })
             assertEquals(SubscriptionTier.BASIC, billing.state.value.ownedTier)
             assertTrue(billing.launchedTiers.isEmpty())
@@ -462,16 +462,16 @@ class PricingScreenRobolectricTest {
             val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
             assertEquals("https://play.google.com/store/account/subscriptions", intent.data.toString())
         }
-        composeTestRule.onNodeWithText("Zurück").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
         composeTestRule.runOnIdle {
-            assertTrue(continued)
+            assertFalse(continued)
             assertTrue(billing.state.value.hasActiveSubscription)
             assertTrue(billing.launchedTiers.isEmpty())
         }
     }
 
     @Test
-    fun `suspended subscription offers management and back without another purchase`() {
+    fun `suspended subscription offers management with standard navigation`() {
         val billing = FakeBillingDataSource(
             offers, BillingState(hasSuspendedSubscription = true, isReady = true)
         )
@@ -486,9 +486,9 @@ class PricingScreenRobolectricTest {
         for (tier in SubscriptionTier.entries) {
             composeTestRule.onNodeWithText("${tier.title} abonnieren").assertIsNotEnabled()
         }
-        composeTestRule.onNodeWithText("Zurück").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
         composeTestRule.runOnIdle {
-            assertTrue(continued)
+            assertFalse(continued)
             assertTrue(billing.state.value.hasSuspendedSubscription)
             assertTrue(billing.launchedTiers.isEmpty())
         }
@@ -597,6 +597,7 @@ class PricingScreenRobolectricTest {
 
         composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertDoesNotExist()
         composeTestRule.onNodeWithText("Dein Abo Mini ist aktiv.").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
     }
 
     @Test

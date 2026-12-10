@@ -171,6 +171,21 @@ class TrialExpiryNavigationRobolectricTest {
     }
 
     @Test
+    fun `back returns home after purchase using standard navigation`() {
+        show()
+        compose.runOnIdle {
+            billing.setState(BillingState(ownedTier = SubscriptionTier.MINI, isReady = true))
+        }
+        compose.onNodeWithText("Dein Abo Mini ist aktiv.").assertIsDisplayed()
+        compose.onNodeWithText("Zurück").assertDoesNotExist()
+
+        goBack()
+
+        assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
+        assertEquals(SubscriptionTier.MINI, billing.state.value.ownedTier)
+    }
+
+    @Test
     fun `back from expiry pricing preserves the news destination`() {
         show(NewsScreen)
         assertTrue(navController.currentDestination?.hasRoute<PricingScreen>() == true)
