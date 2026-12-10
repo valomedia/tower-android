@@ -19,6 +19,14 @@
 package media.valo.tower_android.ui.elements
 
 import android.app.Application
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DismissibleNavigationDrawer
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.lifecycle.ViewModelStore
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,8 +61,11 @@ import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
+import media.valo.tower_android.ui.routes.closed.ClosedScreen
+import media.valo.tower_android.ui.screens.closed.ClosedScreenViewModel
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -90,37 +101,96 @@ class MenuRobolectricTest {
     }
     private lateinit var drawerState: DrawerState
     private lateinit var navController: NavHostController
+    private val viewModelStore = ViewModelStore()
+
+    @After
+    fun tearDown() {
+        viewModelStore.clear()
+    }
 
     /**
-     * Show the menu against the settings, next to a graph of empty destinations for it to
-     * navigate.
+     * Show the app bar and drawer with real closed-screen content and a minimal navigation graph.
+     * [start] and [initialDrawer] support opening the menu from a foreground destination.
      */
-    private fun showMenu(settings: SettingsRepository = settingsRepository) {
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun showMenu(
+        settings: SettingsRepository = settingsRepository,
+        start: Any = HomeScreen,
+        initialDrawer: DrawerValue = DrawerValue.Open
+    ) {
+        val profileRepository = ProfileRepository(FakeProfileDataSource())
         val viewModel = MenuViewModel(
             preferencesManager = PreferencesManager(
                 settingsRepository = settings,
                 credentialRepository = CredentialRepository(FakeCredentialDataSource()),
-                profileRepository = ProfileRepository(FakeProfileDataSource())
+                profileRepository = profileRepository
             ),
             billingRepository = BillingRepository(billing)
         )
+        val closedViewModel = ClosedScreenViewModel(profileRepository)
+        viewModelStore.put("menu", viewModel)
+        viewModelStore.put("closed", closedViewModel)
         composeTestRule.setContent {
             navController = rememberNavController()
-
-            NavHost(navController = navController, startDestination = HomeScreen) {
-                composable<HomeScreen> { }
-                composable<PricingScreen> { }
-            }
-            drawerState = rememberDrawerState(initialValue = DrawerValue.Open)
+            drawerState = rememberDrawerState(initialValue = initialDrawer)
+            val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                Menu(
-                    viewModel = viewModel,
-                    navController = navController,
-                    drawerState = drawerState
-                )
+                DismissibleNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = false,
+                    drawerContent = {
+                        Menu(
+                            viewModel = viewModel,
+                            navController = navController,
+                            drawerState = drawerState
+                        )
+                    }
+                ) {
+                    Scaffold(topBar = {
+                        AppBar(
+                            scrollBehavior = scrollBehavior,
+                            drawerState = drawerState,
+                            navController = navController
+                        )
+                    }) { padding ->
+                        NavHost(
+                            navController = navController,
+                            startDestination = start,
+                            modifier = Modifier.padding(padding)
+                        ) {
+                            composable<HomeScreen> { }
+                            composable<PricingScreen> { }
+                            composable<ClosedScreen> { entry ->
+                                ClosedScreen(
+                                    navController = navController,
+                                    currentSchedule = entry.toRoute<ClosedScreen>().currentSchedule,
+                                    viewModel = closedViewModel
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `closed screen opens pricing through the normal drawer and back returns there`() {
+        showMenu(start = ClosedScreen("Montag bis Freitag"), initialDrawer = DrawerValue.Closed)
+        composeTestRule.onNodeWithText("Wir haben gerade geschlossen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Abos ansehen").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Menü").performClick()
+        composeTestRule.onNodeWithText("Abo").assertIsDisplayed().performClick()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<PricingScreen>() == true)
+            assertTrue(drawerState.isClosed)
+            navController.popBackStack()
+        }
+        composeTestRule.onNodeWithText("Montag bis Freitag").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Menü").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Weiter").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Termin vereinbaren").assertIsDisplayed()
     }
 
     @Test

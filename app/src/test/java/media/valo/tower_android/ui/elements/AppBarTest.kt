@@ -18,10 +18,12 @@
 
 package media.valo.tower_android.ui.elements
 
+import media.valo.tower_android.ui.routes.call.CallScreen
 import media.valo.tower_android.ui.routes.closed.ClosedScreen
 import media.valo.tower_android.ui.routes.loading.LoadingScreen
 import media.valo.tower_android.ui.routes.login.LoginScreen
 import media.valo.tower_android.ui.routes.outdated.OutdatedAppVersionScreen
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,10 +41,16 @@ import org.junit.Test
 class AppBarTest {
 
     @Test
+    fun `closed screen offers the normal navigation drawer`() {
+        assertFalse(ClosedScreen::class in destinationsWithoutNavigationIcon)
+        assertFalse(ClosedScreen::class in destinationsWithBackButton)
+    }
+
+    @Test
     fun `offers no way out of the screens that gate the rest of the app`() {
         for (gate in listOf(
             LoginScreen::class,
-            ClosedScreen::class,
+            CallScreen::class,
             OutdatedAppVersionScreen::class,
             LoadingScreen::class
         )) {
