@@ -225,6 +225,23 @@ class PricingViewModelRobolectricTest {
     }
 
     @Test
+    fun `dismissing an old error preserves a newer repository or local failure`() {
+        val fake = FakeBillingDataSource(testOffers)
+        val vm = createViewModel(fake)
+        fake.setState(fake.state.value.copy(error = "Erster Fehler"))
+        idle()
+        val displayed = vm.errors
+
+        fake.setState(fake.state.value.copy(error = "Neuer Fehler"))
+        vm.reportManagementUnavailable()
+        vm.clearError(displayed)
+        idle()
+
+        assertEquals("Neuer Fehler", vm.billingState.error)
+        assertTrue(vm.actionError!!.contains("play.google.com"))
+    }
+
+    @Test
     fun `double taps are blocked before repository has published processing`() {
         val fake = FakeBillingDataSource(testOffers)
         val ready = CompletableDeferred<Unit>()

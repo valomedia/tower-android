@@ -76,10 +76,10 @@ class PricingViewModel @Inject constructor(
     /** Latest shared ownership, readiness, checkout progress, and store error. */
     var billingState by mutableStateOf(billingRepository.state.value)
         private set
-    /** Last successful local trial snapshot, or `null` until the first successful read. */
+    /** Current local trial snapshot, or `null` while the start time is unavailable. */
     var trialState by mutableStateOf<TrialState?>(null)
         private set
-    /** Trial-read failure shown in place of the trial summary until a successful read. */
+    /** Trial-read failure for snackbar presentation, cleared by dismissal or a successful read. */
     var trialError by mutableStateOf<String?>(null)
         private set
     /** Whether ownership restoration and offer loading are in progress. */
@@ -95,6 +95,10 @@ class PricingViewModel @Inject constructor(
     var actionError by mutableStateOf<String?>(null)
         private set
 
+    /** Current failures, combined for a single snackbar and deduplicated by message. */
+    val errors: List<String>
+        get() = listOfNotNull(billingState.error, offersError, actionError, trialError).distinct()
+
     init {
         viewModelScope.launch {
             billingRepository.state.collect { billingState = it }
@@ -104,7 +108,7 @@ class PricingViewModel @Inject constructor(
 
     /**
      * Restart trial collection to recalculate elapsed days and observe future start-time changes.
-     * A read failure retains the last snapshot and publishes [trialError].
+     * A read failure clears the snapshot and publishes [trialError].
      */
     fun refreshTrial() {
         trialJob?.cancel()
@@ -112,6 +116,7 @@ class PricingViewModel @Inject constructor(
             settingsRepository.trialStateFlow.catch { error ->
                 if (error !is IOException) throw error
                 Log.w(TAG, "Could not read the trial state", error)
+                trialState = null
                 trialError = "Die verbleibende Testphase konnte nicht geladen werden."
             }.collect {
                 trialState = it
@@ -206,11 +211,15 @@ class PricingViewModel @Inject constructor(
             "Verwalte dein Abo unter play.google.com/store/account/subscriptions."
     }
 
-    /** Dismiss store, offer, and action errors; trial-read errors clear on a successful trial read. */
-    fun clearError() {
-        billingRepository.clearError()
-        actionError = null
-        offersError = null
+    /**
+     * Dismiss the displayed [messages], preserving failures that arrived during presentation.
+     * Ownership and purchase eligibility retain their current values.
+     */
+    fun clearError(messages: List<String> = errors) {
+        if (billingRepository.state.value.error in messages) billingRepository.clearError()
+        if (actionError in messages) actionError = null
+        if (offersError in messages) offersError = null
+        if (trialError in messages) trialError = null
     }
 
     /**

@@ -39,6 +39,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -90,6 +92,7 @@ data class PricingScreen(val isTrialJustStarted: Boolean = false)
  * Known active and suspended subscriptions expose Play management instead.
  *
  * @param isTrialJustStarted Request and acknowledge the first-call notice while the trial is active.
+ * @param snackbarHostState App-level host for dismissible purchase, price, and trial-read failures.
  * @param modifier Layout modifier for the pricing content.
  * @param viewModel Store and trial presentation state, retained across configuration changes.
  * @param onContinue Leave pricing after "Kostenlos weiter nutzen" or the "Zurück" button
@@ -99,6 +102,7 @@ data class PricingScreen(val isTrialJustStarted: Boolean = false)
 @Composable
 fun PricingScreen(
     isTrialJustStarted: Boolean,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
     viewModel: PricingViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
@@ -116,6 +120,20 @@ fun PricingScreen(
     val billing = viewModel.billingState
     val trial = viewModel.trialState
     val showTrialNotice = isTrialJustStarted && (trial?.remainingDays ?: 0) > 0
+    val errors = viewModel.errors
+
+    LaunchedEffect(viewModel, lifecycleOwner, snackbarHostState, errors) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (errors.isNotEmpty()) {
+                snackbarHostState.showSnackbar(
+                    message = errors.joinToString("\n"),
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long
+                )
+                viewModel.clearError(errors)
+            }
+        }
+    }
 
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -151,18 +169,18 @@ fun PricingScreen(
         if (showTrialNotice) {
             TrialNotice(modifier = Modifier.padding(8.dp).fillMaxWidth())
         }
-        Text(
-            text = when {
-                viewModel.trialError != null -> viewModel.trialError.orEmpty()
-                trial == null -> "Testphase wird geladen…"
-                trial.isExpired -> "Deine kostenlose Testphase ist beendet."
-                trial.remainingDays == null ->
-                    "Deine kostenlose Testphase beginnt mit deinem ersten verbundenen Anruf."
-                trial.remainingDays == 1 -> "Deine Testphase läuft noch 1 Tag."
-                else -> "Deine Testphase läuft noch ${trial.remainingDays} Tage."
-            },
-            modifier = Modifier.padding(8.dp)
-        )
+        if (trial != null) {
+            Text(
+                text = when {
+                    trial.isExpired -> "Deine kostenlose Testphase ist beendet."
+                    trial.remainingDays == null ->
+                        "Deine kostenlose Testphase beginnt mit deinem ersten verbundenen Anruf."
+                    trial.remainingDays == 1 -> "Deine Testphase läuft noch 1 Tag."
+                    else -> "Deine Testphase läuft noch ${trial.remainingDays} Tage."
+                },
+                modifier = Modifier.padding(8.dp)
+            )
+        }
         Text(
             "Jeden Monat bekommst du $FREE_MINUTES_PER_MONTH Minuten Fernassistenz geschenkt, " +
                 "mit oder ohne Abo. Wenn du mehr Minuten brauchst, kannst du jederzeit ein Abo " +
@@ -233,15 +251,6 @@ fun PricingScreen(
                 "Google Play ist derzeit nicht verfügbar. Du kannst kostenlos weiter nutzen.",
                 Modifier.padding(8.dp)
             )
-        }
-        val errors = listOfNotNull(
-            billing.error, viewModel.offersError, viewModel.actionError
-        ).distinct()
-        for (error in errors) {
-            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
-        }
-        if (errors.isNotEmpty()) {
-            TextButton(onClick = viewModel::clearError) { Text("Fehlermeldung schließen") }
         }
         OutlinedButton(
             onClick = viewModel::refresh,
@@ -339,6 +348,7 @@ fun PricingScreenPreview() {
     AppBarPreview { innerPadding ->
         PricingScreen(
             isTrialJustStarted = true,
+            snackbarHostState = remember { SnackbarHostState() },
             modifier = Modifier
                 .padding(innerPadding)
                 .padding(8.dp)

@@ -196,6 +196,7 @@ fun TowerApp(navController: NavHostController) {
                     val pricingScreen: PricingScreen = backStackEntry.toRoute()
                     PricingScreen(
                         isTrialJustStarted = pricingScreen.isTrialJustStarted,
+                        snackbarHostState = snackbarHostState,
                         modifier = modifier,
                         onContinue = { navController.popBackStack() }
                     )

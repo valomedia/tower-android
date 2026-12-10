@@ -20,6 +20,7 @@ package media.valo.tower_android.ui
 
 import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -118,6 +119,7 @@ class TrialExpiryNavigationRobolectricTest {
                         }
                         PricingScreen(
                             isTrialJustStarted = entry.toRoute<PricingScreen>().isTrialJustStarted,
+                            snackbarHostState = remember { SnackbarHostState() },
                             modifier = Modifier.fillMaxSize(),
                             viewModel = pricing,
                             onContinue = { navController.popBackStack() }

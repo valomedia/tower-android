@@ -20,6 +20,10 @@ package media.valo.tower_android.ui.routes.pricing
 
 import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -66,6 +70,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import kotlin.time.Duration.Companion.days
 
 //
@@ -120,6 +125,7 @@ class PricingScreenRobolectricTest {
         }
     }
     private var visible by mutableStateOf(true)
+    private val snackbarHostState = SnackbarHostState()
 
     /**
      * Stands in for the app scope.
@@ -159,12 +165,15 @@ class PricingScreenRobolectricTest {
         composeTestRule.setContent {
             if (visible) {
                 CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                    PricingScreen(
-                        isTrialJustStarted = isTrialJustStarted,
-                        modifier = Modifier.fillMaxSize(),
-                        viewModel = viewModel,
-                        onContinue = onContinue
-                    )
+                    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
+                        PricingScreen(
+                            isTrialJustStarted = isTrialJustStarted,
+                            snackbarHostState = snackbarHostState,
+                            modifier = Modifier.padding(padding).fillMaxSize(),
+                            viewModel = viewModel,
+                            onContinue = onContinue
+                        )
+                    }
                 }
             }
         }
@@ -480,7 +489,7 @@ class PricingScreenRobolectricTest {
     fun `billing error offers retry and restore recovers purchases and prices`() {
         val billing = FakeBillingDataSource(null).apply { refreshError = "Keine Verbindung" }
         showPricing(null, billing = billing)
-        composeTestRule.onNodeWithText("Keine Verbindung").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Keine Verbindung", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Mini abonnieren").assertIsNotEnabled()
 
         composeTestRule.runOnIdle {
@@ -491,7 +500,7 @@ class PricingScreenRobolectricTest {
             .performScrollTo().performClick()
 
         assertAllPurchasesEnabled()
-        composeTestRule.onNodeWithText("Keine Verbindung").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Keine Verbindung", substring = true).assertDoesNotExist()
         composeTestRule.runOnIdle { assertEquals(2, billing.refreshCount) }
     }
 
@@ -501,10 +510,17 @@ class PricingScreenRobolectricTest {
         showPricing(offers, billing = billing)
         composeTestRule.onNodeWithText("Mini abonnieren").performScrollTo().performClick()
 
-        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Fehlermeldung schließen").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Fehlermeldung schließen").assertDoesNotExist()
+        composeTestRule.runOnIdle {
+            assertEquals("Kauf fehlgeschlagen", snackbarHostState.currentSnackbarData!!.visuals.message)
+            snackbarHostState.currentSnackbarData!!.dismiss()
+        }
         composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertDoesNotExist()
         assertAllPurchasesEnabled()
+
+        composeTestRule.onNodeWithText("Mini abonnieren").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertIsDisplayed()
     }
 
     @Test
@@ -512,7 +528,7 @@ class PricingScreenRobolectricTest {
         val billing = FakeBillingDataSource(offers).apply { launchError = "Kauf fehlgeschlagen" }
         showPricing(offers, billing = billing)
         composeTestRule.onNodeWithText("Mini abonnieren").performScrollTo().performClick()
-        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertIsDisplayed()
 
         composeTestRule.runOnIdle {
             billing.setState(BillingState(ownedTier = SubscriptionTier.MINI, isReady = true))
@@ -520,6 +536,73 @@ class PricingScreenRobolectricTest {
 
         composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertDoesNotExist()
         composeTestRule.onNodeWithText("Dein Abo Mini ist aktiv.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `new failures replace the current snackbar and survive its dismissal`() {
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing)
+        composeTestRule.runOnIdle {
+            billing.setState(billing.state.value.copy(error = "Erster Fehler"))
+        }
+        composeTestRule.onNodeWithText("Erster Fehler").assertIsDisplayed()
+        val previousSnackbar = snackbarHostState.currentSnackbarData!!
+
+        composeTestRule.runOnIdle {
+            billing.setState(billing.state.value.copy(error = "Neuer Fehler"))
+        }
+        composeTestRule.onNodeWithText("Neuer Fehler").assertIsDisplayed()
+        composeTestRule.runOnIdle { previousSnackbar.dismiss() }
+
+        composeTestRule.onNodeWithText("Erster Fehler").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Neuer Fehler").assertIsDisplayed()
+        assertEquals("Neuer Fehler", billing.state.value.error)
+    }
+
+    @Test
+    fun `trial read failure uses snackbar and omits stale trial status until retry`() {
+        var failing = false
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow {
+                if (failing) throw IOException("Storage unavailable")
+                emit(trialStartedAt)
+            }
+        }
+        val vm = showPricing(offers, settings = SettingsRepository(settings))
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            failing = true
+            vm.refreshTrial()
+        }
+        composeTestRule.onNodeWithText("Die verbleibende Testphase konnte nicht geladen werden.")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertDoesNotExist()
+        composeTestRule.runOnIdle { snackbarHostState.currentSnackbarData!!.dismiss() }
+        composeTestRule.onNodeWithText("Testphase wird geladen…").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertDoesNotExist()
+
+        composeTestRule.runOnIdle {
+            failing = false
+            vm.refreshTrial()
+        }
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `leaving pricing dismisses its snackbar while retaining the failure for reentry`() {
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing)
+        composeTestRule.runOnIdle { billing.setState(billing.state.value.copy(error = "Fehler")) }
+        composeTestRule.onNodeWithText("Fehler").assertIsDisplayed()
+
+        composeTestRule.runOnIdle { visible = false }
+        composeTestRule.runOnIdle {
+            assertEquals(null, snackbarHostState.currentSnackbarData)
+            assertEquals("Fehler", billing.state.value.error)
+            visible = true
+        }
+        composeTestRule.onNodeWithText("Fehler").assertIsDisplayed()
     }
 
     private fun assertAllPurchasesEnabled() {
