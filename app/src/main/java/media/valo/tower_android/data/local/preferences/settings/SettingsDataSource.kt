@@ -66,25 +66,27 @@ interface SettingsDataSource {
     suspend fun setLastSeenNewsVersion(version: String?)
 
     /**
-     * Emits the first connected call's timestamp, or null before the trial starts.
-     * Storage failures propagate.
+     * Emit the first call's connection time in milliseconds since the epoch.
+     * `null` means the trial has yet to start,
+     * including installs awaiting their first connected call since trial tracking was introduced.
+     * Storage failures propagate to the collector.
      */
     val trialStartedAtFlow: Flow<Long?>
 
     /**
-     * Atomically record the first connected call if no timestamp exists.
-     * Never overwrite an existing timestamp.
+     * Atomically record the first connected call, preserving any existing start time.
+     * Concurrent calls retain the timestamp of the first successful write.
+     *
+     * @param now Connection time in milliseconds since the epoch.
      */
     suspend fun startTrialIfNeeded(now: Long)
 
     /**
-     * A `Flow` that emits whether the user has been told about the free trial every time it is
-     * updated.
-     *
-     * The notice goes out on the pricing screen after the first call, and this records that it has
-     * been shown. It is kept apart from the start of the trial, because the first call can end out
-     * of sight (in picture-in-picture, say), in which case the notice has to wait for the next
-     * start. When it is unset, this will emit `null`, which counts as not seen.
+     * Emit whether pricing has shown the first-call trial notice.
+     * Presentation is recorded independently of the trial start.
+     * A call ending out of sight, such as in picture-in-picture,
+     * leaves the notice pending for the next startup while the trial is active.
+     * `null` and `false` both mean the notice is still unseen.
      */
     val trialNoticeSeenFlow: Flow<Boolean?>
 
@@ -95,9 +97,18 @@ interface SettingsDataSource {
      */
     suspend fun setTrialNoticeSeen(seen: Boolean?)
 
-    /** Whether pricing has been shown after trial expiry. */
+    /**
+     * Emit whether the expiry reminder has been presented or free continuation chosen after expiry.
+     * This acknowledgement is independent of [trialNoticeSeenFlow].
+     * `null` and `false` both leave the reminder pending.
+     */
     val trialExpiryNoticeSeenFlow: Flow<Boolean?>
 
+    /**
+     * Change the persisted expiry-reminder acknowledgement.
+     *
+     * @param seen Whether expiry has been acknowledged, or `null` to unset it.
+     */
     suspend fun setTrialExpiryNoticeSeen(seen: Boolean?)
 
 }

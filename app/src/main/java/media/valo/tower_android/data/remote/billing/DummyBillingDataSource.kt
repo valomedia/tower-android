@@ -32,9 +32,8 @@ import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 
 /**
- * A dummy implementation of `BillingDataSource`.
- *
- * This answers with a made-up offer for every tier, so previews have something to show.
+ * Preview store with a ready, empty inventory and a fixed-price offer for every tier.
+ * Refresh preserves that inventory; checkout publishes a preview-only error in [state].
  */
 class DummyBillingDataSource : BillingDataSource {
 

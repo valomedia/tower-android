@@ -30,37 +30,46 @@ import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 
 /**
- * A data source representing the store the subscriptions are sold through.
+ * Store catalogue, ownership restoration, and checkout for subscription tiers.
+ * UI callers observe [state] for ownership changes and operation outcomes.
  */
 interface BillingDataSource {
 
+    /** Latest ownership snapshot, store readiness, checkout progress, and user-facing error. */
     val state: StateFlow<BillingState>
 
     /**
-     * Restore current store ownership and retry outstanding acknowledgements in this process.
-     * Publish failures through [state]; successful restoration clears its own error.
+     * Restore current store ownership and schedule outstanding purchase acknowledgements.
+     * Failures are published through [state], retaining the last known ownership.
+     * Successful restoration clears the refresh error;
+     * checkout and acknowledgement errors retain their own lifetimes.
      */
     suspend fun refreshPurchases()
 
     /**
-     * Hand a new subscription purchase to Google Play.
-     * Returns after launch, not after checkout; observe [state] for the listener outcome.
-     * Without a listener callback, checkout stays reserved until process restart, even after refresh.
-     * Existing (including suspended) or pending subscriptions cannot be replaced through this API.
-     * Launch failures are published through [state] before throwing [BillingException].
+     * Launch checkout for a new subscription's monthly base plan.
+     * Requires a ready store and an empty subscription inventory,
+     * including pending and suspended purchases.
+     *
+     * Returns after Play handles the launch request;
+     * observe [state] for the asynchronous checkout result.
+     * Once accepted, checkout stays reserved until the purchase callback or process restart.
+     * The caller owns preflight cancellation when the host stops or leaves composition.
+     *
+     * @param activity Current checkout host, alive through the handoff to Play.
+     * @param tier Tier whose current product and monthly plan are queried before launch.
+     * @throws BillingException if preflight or launch fails, after publishing the error to [state].
      */
     suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier)
 
+    /** Dismiss displayed errors while preserving ownership and outstanding operations. */
     fun clearError()
 
     /**
-     * Fetch what the store has to say about the subscription tiers.
+     * Fetch store names, descriptions, and formatted monthly base-plan prices.
+     * Only recognized tiers with an available monthly base plan are included.
      *
-     * Tiers the store does not know about, or does not want to tell us about, are left out, so
-     * the result can be shorter than the list of tiers, down to empty.
-     *
-     * @return The offers for the tiers the store knows about.
-     *
+     * @return Available offers, possibly an empty list.
      * @throws BillingException if the store cannot be reached or refuses the request.
      */
     suspend fun getSubscriptionOffers(): List<SubscriptionOffer>
@@ -68,11 +77,11 @@ interface BillingDataSource {
 }
 
 /**
- * A store operation failed.
+ * A store failure with a message suitable for display in pricing.
  *
- * @param message   A German user-facing explanation, without store debug data.
- * @param cause     What was thrown underneath, if anything was.
- * @param responseCode Play's machine-readable failure code, when available.
+ * @param message German user-facing explanation containing only app-controlled text.
+ * @param cause Underlying failure, when available.
+ * @property responseCode Play's machine-readable failure code, when available.
  */
 class BillingException(
     message: String,

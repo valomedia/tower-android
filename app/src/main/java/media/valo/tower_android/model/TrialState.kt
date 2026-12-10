@@ -28,23 +28,33 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Full 24-hour days after the first connected call. */
+/** Length of the local trial in consecutive 24-hour days from the first connected call. */
 const val TRIAL_DURATION_DAYS = 10
 
 /**
- * Informational local trial state, never a permission to place a call.
+ * Local trial snapshot used for pricing copy, menu badges, and the expiry reminder.
  *
- * `remainingDays` is null before the first connected call,
- * 1..10 during the trial (rounded up), and 0 after expiry.
+ * @property remainingDays `null` before the first connected call,
+ * 1..[TRIAL_DURATION_DAYS] while active, rounded up to full days,
+ * or 0 at and after expiry.
  */
 data class TrialState(val remainingDays: Int?) {
     init {
         require(remainingDays == null || remainingDays in 0..TRIAL_DURATION_DAYS)
     }
 
+    /** Whether a started trial has reached its full duration. */
     val isExpired: Boolean get() = remainingDays == 0
 
     companion object {
+        /**
+         * Calculate a snapshot from epoch-millisecond timestamps.
+         * A clock at or before the recorded start yields the full trial duration;
+         * elapsed time at or beyond the duration yields zero days.
+         *
+         * @param startedAt First connected call's timestamp, or `null` before the trial starts.
+         * @param now Wall-clock time at which to evaluate the trial.
+         */
         internal fun at(startedAt: Long?, now: Long): TrialState {
             if (startedAt == null) return TrialState(null)
             if (now <= startedAt) return TrialState(TRIAL_DURATION_DAYS)

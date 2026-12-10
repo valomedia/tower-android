@@ -35,7 +35,15 @@ import media.valo.tower_android.utils.AppScope
 import java.io.IOException
 import javax.inject.Inject
 
-/** Offers pricing once after expiry, without restricting calls or startup. */
+/**
+ * Coordinate the one-time pricing reminder after the local trial expires.
+ * Eligibility combines trial persistence with current Play ownership and operation status.
+ * [TrialExpiryNavigation] selects a suitable destination and records presentation.
+ *
+ * @param settingsRepository Trial snapshots and the persisted expiry acknowledgement.
+ * @param billingRepository Shared store ownership, refreshed when the app resumes.
+ * @param appScope Application-lifetime scope for persisting reminder presentation.
+ */
 @HiltViewModel
 class TrialExpiryViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
@@ -45,7 +53,15 @@ class TrialExpiryViewModel @Inject constructor(
     private val shown = MutableStateFlow(false)
     private var refreshJob: Job? = null
 
-    // Collected only while the app is visible, so foregrounding also recomputes wall-clock expiry.
+    /**
+     * Whether an expired trial is due its pricing reminder.
+     * Eligibility requires ready, idle, error-free billing
+     * with active, pending, and suspended subscription flags all clear.
+     * Both persisted acknowledgement and presentation in this ViewModel suppress the reminder.
+     *
+     * Collect while resumed and recollect on foreground to recalculate wall-clock expiry.
+     * A settings read failure emits `false` until the next collection attempt.
+     */
     val showNotice = combine(
         settingsRepository.trialStateFlow,
         settingsRepository.trialExpiryNoticeSeenFlow,
@@ -61,26 +77,33 @@ class TrialExpiryViewModel @Inject constructor(
         emit(false)
     }
 
-    /** Do not make navigation or calls wait for a store round trip. */
+    /**
+     * Start an asynchronous ownership refresh when the app resumes.
+     * Repeated calls share an active refresh; failures remain in the shared billing state.
+     */
     fun onForeground() {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             try {
                 billingRepository.refreshPurchases()
             } catch (_: BillingException) {
-                // Billing exposes its error on the pricing page, not as an app-wide modal.
+                // Pricing renders the shared billing error.
             }
         }
     }
 
-    /** Persist presentation so Back, free continuation, and drawer navigation all dismiss it. */
+    /**
+     * Acknowledge presentation immediately in this ViewModel and persist it in application scope.
+     * Call after navigating to pricing, so any subsequent exit leaves the reminder dismissed.
+     * A write failure preserves local suppression for this ViewModel's lifetime;
+     * a later app session may offer the reminder again.
+     */
     fun markNoticeShown() {
         shown.value = true
         appScope.launch {
             try {
                 settingsRepository.markTrialExpiryNoticeSeen()
             } catch (error: IOException) {
-                // Remember presentation this session even if persistence is unavailable.
                 Log.w(TAG, "Could not record the trial expiry notice as seen", error)
             }
         }

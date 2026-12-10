@@ -63,9 +63,11 @@ class DataStoreSettingsDataSource @Inject constructor(
 
     private val trialStartedAtKey: Preferences.Key<Long> = longPreferencesKey("trial_started_at")
 
+    /** Emit persisted trial starts, propagating read failures to the trial presentation layer. */
     override val trialStartedAtFlow: Flow<Long?> =
         dataStore.data.map { it[trialStartedAtKey] }.distinctUntilChanged()
 
+    /** Preserve the first recorded start using a single DataStore read-modify-write transaction. */
     override suspend fun startTrialIfNeeded(now: Long) {
         dataStore.edit { preferences ->
             if (preferences[trialStartedAtKey] == null) {

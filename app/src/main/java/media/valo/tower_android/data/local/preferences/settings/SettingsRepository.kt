@@ -86,38 +86,48 @@ class SettingsRepository @Inject constructor(
     suspend fun setLastSeenNewsVersion(version: String?) =
         settingsDataSource.setLastSeenNewsVersion(version)
 
+    /**
+     * First connected call's time in epoch milliseconds, or `null` before trial start.
+     * Storage failures propagate to the collector.
+     */
     val trialStartedAtFlow: Flow<Long?> = settingsDataSource.trialStartedAtFlow
 
-    /** Informational trial state at the requested instant, never a call gate. */
+    /**
+     * Read the persisted start and calculate the local trial snapshot for presentation.
+     * Storage failures propagate to the caller.
+     *
+     * @param now Wall-clock time in milliseconds since the epoch.
+     */
     suspend fun getTrialState(now: Long = System.currentTimeMillis()): TrialState =
         TrialState.at(getTrialStartedAt(), now)
 
     /**
-     * Snapshots on collection and timestamp changes only.
-     * Recollect on entry or foreground to refresh elapsed days.
+     * Emit trial snapshots on collection and whenever the persisted start changes.
+     * Each snapshot uses the current wall clock and rounds remaining days up.
+     * Consumers recollect on screen entry or foreground to account for elapsed time.
+     * Storage failures propagate to the collector.
      */
     val trialStateFlow: Flow<TrialState> = trialStartedAtFlow.map { startedAt ->
         TrialState.at(startedAt, System.currentTimeMillis())
     }.distinctUntilChanged()
 
+    /** Expiry-reminder acknowledgement, with an unset preference mapped to `false`. */
     val trialExpiryNoticeSeenFlow: Flow<Boolean> =
         settingsDataSource.trialExpiryNoticeSeenFlow.map { it == true }.distinctUntilChanged()
 
     /**
-     * Get when the free trial started (if it has).
+     * Read the first persisted trial-start value, propagating storage failures.
      *
-     * @return The start as milliseconds since the epoch, or `null` if the trial has not started.
+     * @return The start as milliseconds since the epoch, or `null` if the trial has yet to start.
      */
     suspend fun getTrialStartedAt(): Long? = trialStartedAtFlow.first()
 
     /**
-     * Start the free trial, unless it has started already.
+     * Record the trial start when the first call connects to an assistant.
+     * The data source atomically preserves any previously recorded start across later calls.
      *
-     * The trial starts with the user's first call that reaches the assistant, and only with that
-     * one: later calls leave the recorded start alone, so that the trial is never restarted.
-     *
-     * @param now   The current time as milliseconds since the epoch, recorded as the start if the
-     *              trial has not started yet.
+     * @param now Connection time in milliseconds since the epoch,
+     * recorded if the trial has yet to start.
      */
     suspend fun startTrialIfNeeded(now: Long) = settingsDataSource.startTrialIfNeeded(now)
 
@@ -125,19 +135,27 @@ class SettingsRepository @Inject constructor(
      * Whether the user has yet to be told that their first call started the free trial.
      *
      * This is `true` from the moment the trial starts until the notice is seen or the trial expires.
-     * A first call that ends out of sight still gets its notice on the next start,
-     * but an expired trial must not be announced as just started.
+     * A first call ending out of sight leaves its notice pending for the next startup
+     * while the trial remains active.
      *
+     * @param now Wall-clock time in milliseconds since the epoch.
      * @return Whether the notice is still owed to the user.
      */
     suspend fun isTrialNoticePending(now: Long = System.currentTimeMillis()): Boolean =
         settingsDataSource.trialNoticeSeenFlow.first() != true &&
             (getTrialState(now).remainingDays ?: 0) > 0
 
-    /** Record that the user has seen the first-call trial notice. */
+    /**
+     * Record presentation of the first-call trial notice, clearing its pending status.
+     * Call after the notice has been shown; write failures propagate to the caller.
+     */
     suspend fun markTrialNoticeSeen() = settingsDataSource.setTrialNoticeSeen(true)
 
-    /** Acknowledge expiry independently of the earlier trial-start notice. */
+    /**
+     * Record expiry-reminder presentation or free continuation after expiry.
+     * This acknowledgement is independent of the first-call notice;
+     * write failures propagate to the caller.
+     */
     suspend fun markTrialExpiryNoticeSeen() = settingsDataSource.setTrialExpiryNoticeSeen(true)
 
 }

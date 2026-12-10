@@ -31,28 +31,36 @@ import media.valo.tower_android.model.SubscriptionTier
 import javax.inject.Inject
 
 /**
- * A repository for the store the subscriptions are sold through.
+ * App-facing subscription catalogue and purchase operations.
+ * Exposes the data source's shared ownership state across pricing, menu, and trial reminders.
  *
- * @param billingDataSource `BillingDataSource` dependency.
+ * @param billingDataSource Store coordinator responsible for checkout and ownership.
  */
 class BillingRepository @Inject constructor(
     private val billingDataSource: BillingDataSource
 ) {
 
+    /** Current store ownership, readiness, checkout progress, and user-facing error. */
     val state: StateFlow<BillingState> = billingDataSource.state
 
+    /** Restore ownership and schedule acknowledgement retries; outcomes are published in [state]. */
     suspend fun refreshPurchases() = billingDataSource.refreshPurchases()
 
+    /**
+     * Hand a new monthly subscription checkout to the store using the current host.
+     * Follow [state] for completion after this call returns.
+     * Host lifetime and failure contracts are defined by [BillingDataSource.launchPurchase].
+     */
     suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier) =
         billingDataSource.launchPurchase(activity, tier)
 
+    /** Dismiss displayed store errors while preserving ownership and in-flight operations. */
     fun clearError() = billingDataSource.clearError()
 
     /**
-     * Fetch what the store has to say about the subscription tiers.
+     * Fetch available monthly base-plan offers, indexed by their app tier.
      *
-     * @return The offers by tier, for the tiers the store knows about.
-     *
+     * @return Offers for the available tiers, possibly an empty map.
      * @throws BillingException if the store cannot be reached or refuses the request.
      */
     suspend fun getSubscriptionOffers(): Map<SubscriptionTier, SubscriptionOffer> =

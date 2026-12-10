@@ -18,6 +18,11 @@
 
 package media.valo.tower_android.data.remote.billing
 
+//
+//  PlayBillingDataSource.kt
+//  Tower_Android
+//
+
 import android.app.Activity
 import android.content.Context
 import android.util.Log
@@ -70,14 +75,16 @@ private const val ACKNOWLEDGEMENT_ERROR =
 private const val PENDING_ERROR =
     "Ein Kauf wartet noch auf Bestätigung. Bitte prüfe ihn bei Google Play."
 
+/** Translate a failed Play response into a user-facing error and log its response code. */
 internal fun BillingResult.requireSuccess(operation: String) {
     if (responseCode != BillingClient.BillingResponseCode.OK) {
-        // Never log debugMessage, purchase objects, exception messages, or tokens.
+        // Limit diagnostics to the operation and response code to keep purchase data private.
         Log.w(TAG, "$operation failed: response code $responseCode")
         throw BillingException(billingError(responseCode), responseCode = responseCode)
     }
 }
 
+/** Map Play response codes to app-controlled German messages for pricing. */
 internal fun billingError(code: Int): String = when (code) {
     BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED ->
         "Es besteht bereits ein Abonnement. Bitte verwalte es bei Google Play."
@@ -90,11 +97,19 @@ internal fun billingError(code: Int): String = when (code) {
 }
 
 /**
- * Application-scoped store coordinator.
- * All mutable bookkeeping is confined to [dispatcher], which is Main in production.
- * Service queries are serialized and timed; Play's listener completes checkout.
- * A missing listener callback keeps checkout reserved until process restart.
- * Refresh and elapsed time never release a handed-off checkout.
+ * Application-scoped Google Play catalogue, ownership, and checkout coordinator.
+ * Maintains one client connection and receives purchase updates for the life of the process.
+ * Mutable bookkeeping is confined to [dispatcher], which is Main in production.
+ * Call [clearError] on that dispatcher as well.
+ *
+ * Connection and inventory queries are serialized with [serviceMutex] and bounded by timeouts.
+ * Purchase callbacks merge ownership immediately and schedule acknowledgement in [scope].
+ * A checkout accepted by Play remains reserved until its listener callback or process restart.
+ *
+ * @param createClient Factory attaching the purchase listener to each new connection.
+ * @param scope Application-lifetime scope for callbacks and acknowledgement retries.
+ * @param dispatcher Dispatcher confining state mutations and billing calls.
+ * @param operationTimeout Deadline for each connection, query, or acknowledgement operation.
  */
 @Singleton
 class PlayBillingDataSource internal constructor(
@@ -125,17 +140,20 @@ class PlayBillingDataSource internal constructor(
     override val state = mutableState.asStateFlow()
 
     private val serviceMutex = Mutex()
+    /** Last queried inventory plus listener updates, keyed by purchase token. */
     private val purchases = mutableMapOf<String, Purchase>()
     private val acknowledgedTokens = mutableSetOf<String>()
     private val acknowledgingTokens = mutableSetOf<String>()
     private val acknowledgementFailures = mutableSetOf<String>()
+    /** Increments on successful listener updates to detect stale inventory query results. */
     private var ownershipRevision = 0L
     private var ownershipKnown = false
     private var serviceWork = 0
+    /** PREFLIGHT belongs to the caller; AWAITING_CALLBACK belongs to the Play listener. */
     private enum class Checkout { IDLE, PREFLIGHT, AWAITING_CALLBACK }
     private var checkout = Checkout.IDLE
 
-    // Inventory recovery must not erase a checkout result or an acknowledgement failure.
+    // Each operation clears its own error; publishError applies their display priority.
     private var checkoutError: String? = null
         set(value) {
             field = value
@@ -157,6 +175,7 @@ class PlayBillingDataSource internal constructor(
         get() = currentClient ?: newClient().also { currentClient = it }
     private val isConnected: Boolean get() = currentClient?.isReady == true
 
+    /** Attach a listener that accepts callbacks from the current client connection. */
     private fun newClient(): BillingClient {
         lateinit var created: BillingClient
         created = createClient { result, purchases ->
@@ -194,7 +213,7 @@ class PlayBillingDataSource internal constructor(
         }
     }
 
-    // Do not capture an Activity in an application-scope job or across preflight suspension.
+    // Keep the checkout host weakly referenced across suspending preflight work.
     override suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier) =
         launchPurchase(WeakReference(activity), tier)
 
@@ -209,7 +228,7 @@ class PlayBillingDataSource internal constructor(
             publishOwnership()
             try {
                 serviceMutex.withLock {
-                    // A failed query is not an empty inventory: never launch without this check.
+                    // A successful inventory query establishes eligibility for a new subscription.
                     refreshLocked()
                     requireNoSubscription()
                     val product = storeOperation("query purchase product") {
@@ -228,8 +247,8 @@ class PlayBillingDataSource internal constructor(
                     }
                     val host = activity.get()?.takeUnless { it.isFinishing || it.isDestroyed }
                         ?: throw BillingException("Bitte öffne die Abonnementseite erneut, um den Kauf zu starten.")
-                    // Arm before launch so an inline listener can complete checkout without rearming it.
-                    // Once Play accepts it, caller cancellation must not release the reservation.
+                    // Reserve checkout before launch to allow a synchronous listener to complete it.
+                    // Play owns the reservation after accepting the launch request.
                     checkout = Checkout.AWAITING_CALLBACK
                     val result = try {
                         client.launchBillingFlow(host, purchaseParams(product, plan.offerToken))
@@ -264,6 +283,7 @@ class PlayBillingDataSource internal constructor(
         acknowledgementError = null
     }
 
+    /** Reuse a ready connection or establish one, disposing of failed and cancelled attempts. */
     private suspend fun connect() = storeOperation("connect") {
         val connecting = client
         if (connecting.isReady) return@storeOperation
@@ -287,7 +307,7 @@ class PlayBillingDataSource internal constructor(
             }
             result.requireSuccess("connect")
         } catch (e: Exception) {
-            // A timed-out or cancelled setup must not leave the next attempt stuck connecting.
+            // The next attempt gets a fresh client after failed or cancelled setup.
             currentClient = null
             try {
                 connecting.endConnection()
@@ -327,13 +347,16 @@ class PlayBillingDataSource internal constructor(
         client.acknowledgePurchase(params).requireSuccess("acknowledge")
     }
 
-    /** Must be called under the service mutex, but listeners remain free to update ownership. */
+    /**
+     * Replace inventory with a successful query that is current relative to listener updates.
+     * Caller holds [serviceMutex]; listener deltas can still arrive while queries suspend.
+     * Stale queries retry within the same operation deadline.
+     * Acknowledgement retries use the latest known inventory even when restoration fails.
+     */
     private suspend fun refreshLocked() {
         try {
             connect()
             storeOperation("query purchases") {
-                // Listener updates supersede a query that was already in flight.
-                // Retry within the same deadline rather than erasing the newer purchase.
                 do {
                     val revision = ownershipRevision
                     val snapshot = queryPurchases()
@@ -356,9 +379,10 @@ class PlayBillingDataSource internal constructor(
     }
 
     /**
-     * Acknowledge known purchased products in application scope, independently of inventory queries.
-     * Deduplicate in-flight/successful tokens; failures retry on the next refresh or foreground restore.
-     * There is no background retry guarantee after this process stops.
+     * Acknowledge purchased products belonging to recognized tiers in application scope.
+     * In-flight and successfully acknowledged tokens are deduplicated for this process.
+     * Failures remain eligible for retry on the next refresh or purchase update.
+     * After process restart, Play's inventory supplies outstanding acknowledgement status.
      */
     private fun retryAcknowledgements() {
         val tokens = purchases.values.filter { purchase ->
@@ -389,6 +413,7 @@ class PlayBillingDataSource internal constructor(
         }
     }
 
+    /** Require an empty inventory before checkout, including unknown, pending, and suspended products. */
     private fun requireNoSubscription() {
         if (purchases.values.any { it.purchaseState == Purchase.PurchaseState.PENDING }) {
             throw BillingException(PENDING_ERROR)
@@ -398,13 +423,18 @@ class PlayBillingDataSource internal constructor(
         }
     }
 
+    /**
+     * Complete a handed-off checkout and merge listener deltas into the cached inventory.
+     * Successful updates preserve purchased state over older pending reports,
+     * then schedule acknowledgement and a full ownership refresh.
+     */
     private fun handlePurchaseUpdate(result: BillingResult, updated: List<Purchase>?) {
-        // Unsolicited updates during preflight can change ownership but cannot release its guard.
+        // Updates during preflight retain the caller's checkout reservation.
         if (checkout == Checkout.AWAITING_CALLBACK) checkout = Checkout.IDLE
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 ownershipRevision++
-                // Listener results are deltas, never an authoritative empty ownership snapshot.
+                // Full inventory replacement belongs to refreshLocked; this callback supplies deltas.
                 updated.orEmpty().forEach { purchase ->
                     val previous = purchases[purchase.purchaseToken]
                     if (previous?.purchaseState != Purchase.PurchaseState.PURCHASED ||
@@ -428,6 +458,7 @@ class PlayBillingDataSource internal constructor(
         publishOwnership()
     }
 
+    /** Publish displayable ownership alongside current query and checkout readiness. */
     private fun publishOwnership() {
         val activePurchases = purchases.values
             .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && !it.isSuspended }
@@ -457,6 +488,11 @@ class PlayBillingDataSource internal constructor(
         throw BillingException(message)
     }
 
+    /**
+     * Bound a Play operation and translate SDK failures into [BillingException].
+     * Caller cancellation propagates; a local timeout becomes a retryable user-facing failure.
+     * Logs contain the operation label and exception type to keep purchase data private.
+     */
     private suspend fun <T> storeOperation(operation: String, block: suspend () -> T): T {
         try {
             return withTimeout(operationTimeout) { block() }
@@ -469,20 +505,26 @@ class PlayBillingDataSource internal constructor(
         } catch (e: BillingException) {
             throw e
         } catch (e: Exception) {
-            // Exception messages and Play debug strings can contain purchase tokens.
             Log.w(TAG, "$operation failed: ${e.javaClass.simpleName}")
             throw BillingException(billingError(BillingClient.BillingResponseCode.ERROR))
         }
     }
 }
 
-/** The display and launch paths deliberately share the exact base-plan selection policy. */
+/**
+ * Select the first base plan whose final pricing phase renews monthly (`P1M` in Play's format).
+ * Play identifies base plans with a null offer ID; introductory offers have their own IDs.
+ * Both displayed prices and checkout tokens use this selection.
+ *
+ * @return Matching monthly base plan, or `null` when none is available.
+ */
 internal fun ProductDetails.monthlyBasePlan(): ProductDetails.SubscriptionOfferDetails? =
     subscriptionOfferDetails?.firstOrNull { plan ->
         plan.offerId == null &&
             plan.pricingPhases.pricingPhaseList.lastOrNull()?.billingPeriod == "P1M"
     }
 
+/** Build checkout parameters from a freshly queried product and its selected base-plan token. */
 internal fun purchaseParams(product: ProductDetails, offerToken: String): BillingFlowParams =
     BillingFlowParams.newBuilder()
         .setProductDetailsParamsList(
@@ -495,6 +537,13 @@ internal fun purchaseParams(product: ProductDetails, offerToken: String): Billin
         )
         .build()
 
+/**
+ * Map a recognized Play product to its tier, store copy, and localized monthly price.
+ * The displayed price comes from the selected base plan's final pricing phase.
+ * Unknown products and missing monthly base plans are logged for catalogue diagnostics.
+ *
+ * @return Offer for the tier, or `null` for an unknown product or missing monthly base plan.
+ */
 internal fun ProductDetails.toSubscriptionOffer(): SubscriptionOffer? {
     val tier = SubscriptionTier.fromProductId(productId)
     if (tier == null) {

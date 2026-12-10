@@ -162,10 +162,13 @@ class LoadingViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Check the optional first-call notice with a one-second settings-read deadline.
+     * A timeout or read failure defers the notice to a later startup.
+     */
     private suspend fun isTrialNoticePending(): Boolean = try {
         withTimeoutOrNull(1_000L) { settingsRepository.isTrialNoticePending() } ?: false
     } catch (_: IOException) {
-        // Unreadable trial settings must not prevent startup or calls.
         false
     }
 }

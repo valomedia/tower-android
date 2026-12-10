@@ -27,9 +27,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 /**
- * A dummy implementation of `SettingsDataSource`.
- *
- * This discards writes and represents a fresh install awaiting its first call.
+ * Preview settings for a fresh install awaiting its first connected call.
+ * Every preference emits `null`; writes leave that fixed preview state unchanged.
  */
 class DummySettingsDataSource : SettingsDataSource {
 

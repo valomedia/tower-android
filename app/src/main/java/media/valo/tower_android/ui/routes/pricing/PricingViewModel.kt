@@ -50,9 +50,18 @@ import javax.inject.Inject
 private const val TAG = "PricingViewModel"
 
 /**
- * Store and trial presentation only; neither state is permission to make calls.
- * Trial snapshots refresh on entry, foreground, and timestamp changes.
- * Collectors and refreshes stop when this ViewModel is cleared.
+ * Pricing presentation combining store offers, purchase status, and local trial snapshots.
+ * Creation restores ownership and loads offers once; [refresh] explicitly retries both.
+ * Offers survive recomposition and configuration changes with this ViewModel.
+ * The screen calls [refreshTrial] on entry and foreground to update elapsed days.
+ *
+ * Store and trial collection run in [viewModelScope].
+ * Checkout preflight belongs to the screen's cancellable scope,
+ * while notice acknowledgements run in [appScope] across navigation.
+ *
+ * @param billingRepository Shared store state and purchase operations.
+ * @param settingsRepository Persisted trial start and notice acknowledgements.
+ * @param appScope Application-lifetime scope for notice writes.
  */
 @HiltViewModel
 class PricingViewModel @Inject constructor(
@@ -64,18 +73,25 @@ class PricingViewModel @Inject constructor(
     private val offersByTier = mutableStateMapOf<SubscriptionTier, SubscriptionOffer>()
     private var trialJob: Job? = null
 
+    /** Latest shared ownership, readiness, checkout progress, and store error. */
     var billingState by mutableStateOf(billingRepository.state.value)
         private set
+    /** Last successful local trial snapshot, or `null` until the first successful read. */
     var trialState by mutableStateOf<TrialState?>(null)
         private set
+    /** Trial-read failure shown in place of the trial summary until a successful read. */
     var trialError by mutableStateOf<String?>(null)
         private set
+    /** Whether ownership restoration and offer loading are in progress. */
     var isLoading by mutableStateOf(false)
         private set
+    /** Whether checkout preflight or the launch call is running; later progress is in [billingState]. */
     var isLaunchingPurchase by mutableStateOf(false)
         private set
+    /** Offer-loading failure, cleared by a new refresh or [clearError]. */
     var offersError by mutableStateOf<String?>(null)
         private set
+    /** Checkout-host or subscription-management failure that the screen can dismiss. */
     var actionError by mutableStateOf<String?>(null)
         private set
 
@@ -86,6 +102,10 @@ class PricingViewModel @Inject constructor(
         refresh()
     }
 
+    /**
+     * Restart trial collection to recalculate elapsed days and observe future start-time changes.
+     * A read failure retains the last snapshot and publishes [trialError].
+     */
     fun refreshTrial() {
         trialJob?.cancel()
         trialJob = viewModelScope.launch {
@@ -100,8 +120,18 @@ class PricingViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Return the cached store offer for [tier].
+     * `null` means offers have yet to load, loading failed, or the store omitted this tier.
+     * A refresh retains the previous offers until its result replaces them.
+     */
     fun offerFor(tier: SubscriptionTier): SubscriptionOffer? = offersByTier[tier]
 
+    /**
+     * Whether the displayed offer and billing snapshot permit starting a new subscription.
+     * The screen also checks host availability; [purchase] rechecks current repository state.
+     * Eligibility applies equally before, during, and after the local trial.
+     */
     fun canPurchase(tier: SubscriptionTier): Boolean = canPurchase(tier, billingState)
 
     private fun canPurchase(tier: SubscriptionTier, state: BillingState): Boolean =
@@ -110,9 +140,11 @@ class PricingViewModel @Inject constructor(
             !state.hasActiveSubscription && !state.hasSuspendedSubscription
 
     /**
-     * Retry prices and restore purchases together.
-     * Set the guard before launching so rapid taps cannot queue duplicate requests.
-     * Missing offers replace old data rather than leaving stale purchasable tiers behind.
+     * Refresh the trial snapshot, restore ownership, then reload available offers.
+     * Calls during an existing load or checkout launch refresh only the trial collection.
+     * A successful catalogue response replaces all cached offers;
+     * a catalogue failure clears them and publishes [offersError].
+     * Ownership errors are exposed through [billingState].
      */
     fun refresh() {
         refreshTrial()
@@ -143,9 +175,13 @@ class PricingViewModel @Inject constructor(
     }
 
     /**
-     * Called from the current screen's cancellable scope, never from viewModelScope or appScope.
-     * No Activity is stored in the ViewModel.
-     * Recheck authoritative ownership at click time, independently of the rendered button state.
+     * Launch checkout after rechecking current repository state and the activity's lifetime.
+     * An ineligible tier leaves the current state unchanged.
+     * Call from the screen's scope and cancel preflight when its host stops or leaves composition.
+     * The billing coordinator owns checkout after Play accepts the handoff.
+     *
+     * @param activity Current host, used for this invocation.
+     * @param tier Subscription whose monthly base plan should be purchased.
      */
     suspend fun purchase(activity: Activity, tier: SubscriptionTier) {
         if (!canPurchase(tier, billingRepository.state.value)) return
@@ -164,11 +200,13 @@ class PricingViewModel @Inject constructor(
         }
     }
 
+    /** Show a manual Play management URL after opening the external subscription page fails. */
     fun reportManagementUnavailable() {
         actionError = "Google Play konnte nicht geöffnet werden. " +
             "Verwalte dein Abo unter play.google.com/store/account/subscriptions."
     }
 
+    /** Dismiss store, offer, and action errors; trial-read errors clear on a successful trial read. */
     fun clearError() {
         billingRepository.clearError()
         actionError = null
@@ -176,11 +214,11 @@ class PricingViewModel @Inject constructor(
     }
 
     /**
-     * Explicitly choosing free never changes or cancels a purchase.
-     * The acknowledgement outlives navigation away from this screen.
+     * Acknowledge the expiry reminder when free continuation is chosen after trial expiry.
+     * The write outlives navigation away from pricing; failures are logged for a later retry.
+     * Existing and pending purchases retain their Play status.
      */
     fun continueFree() {
-        // Leaving pricing during the trial must not dismiss its future expiry reminder.
         if (trialState?.isExpired != true) return
         appScope.launch {
             try {
@@ -191,7 +229,11 @@ class PricingViewModel @Inject constructor(
         }
     }
 
-    /** Record the first-call notice only while the actual trial is active. */
+    /**
+     * Record presentation of the first-call notice while the trial is active.
+     * The write runs in application scope across navigation away from pricing.
+     * A write failure is logged and leaves the notice eligible for a later startup.
+     */
     fun markTrialNoticeSeen() {
         if ((trialState?.remainingDays ?: 0) <= 0) return
         appScope.launch {

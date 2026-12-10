@@ -74,7 +74,11 @@ import media.valo.tower_android.ui.routes.profile.ProfileScreen
 import media.valo.tower_android.ui.routes.settings.SettingsScreen
 
 /**
- * Ui entry point for the TOWER app.
+ * Compose application shell with the drawer, app bar, and typed navigation graph.
+ * Pricing continuation pops its current back-stack entry.
+ * [TrialExpiryNavigation] coordinates the optional expiry reminder alongside the graph.
+ *
+ * @param navController Host controller shared by the graph and app-wide navigation helpers.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,7 +206,15 @@ fun TowerApp(navController: NavHostController) {
     TrialExpiryNavigation(navController = navController)
 }
 
-/** Present the same pricing screen for trial expiry, outside calls and required startup routes. */
+/**
+ * Present an eligible trial-expiry reminder as the ordinary pricing destination.
+ * Collect reminder eligibility while resumed and refresh ownership on each resume.
+ * Navigation waits for [canShowTrialExpiryNotice] and then records presentation,
+ * allowing any exit from pricing to dismiss this reminder.
+ *
+ * @param navController Controller whose current destination determines safe presentation.
+ * @param viewModel App-level reminder state retained across destination changes.
+ */
 @Composable
 internal fun TrialExpiryNavigation(
     navController: NavHostController,
@@ -230,5 +242,9 @@ internal fun TrialExpiryNavigation(
     }
 }
 
+/**
+ * Whether the current destination can yield to the optional expiry reminder.
+ * Home, news, and the closed-service screen are the allowed presentation points.
+ */
 internal fun NavDestination?.canShowTrialExpiryNotice(): Boolean =
     this?.let { hasRoute<HomeScreen>() || hasRoute<NewsScreen>() || hasRoute<ClosedScreen>() } == true

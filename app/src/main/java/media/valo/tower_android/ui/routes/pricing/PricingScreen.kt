@@ -74,13 +74,27 @@ import media.valo.tower_android.model.TRIAL_DURATION_DAYS
 import media.valo.tower_android.ui.elements.AppBarPreview
 import media.valo.tower_android.utils.CoroutineScopeModule
 
-/** Navigation metadata; the current trial state determines whether the notice is still valid. */
+/**
+ * Navigation destination for subscription pricing and checkout.
+ *
+ * @property isTrialJustStarted Request the first-call trial notice.
+ * The screen displays it while the persisted trial snapshot is still active.
+ */
 @Serializable
 data class PricingScreen(val isTrialJustStarted: Boolean = false)
 
 /**
- * Subscription information and optional purchases, independent of the trial phase.
- * [onContinue] leaves pricing after choosing free or returning with an existing subscription.
+ * Present trial status, subscription offers, optional checkout, and Play subscription management.
+ * New subscriptions can be purchased before, during, or after the local trial.
+ * Free continuation is a local navigation action, available offline.
+ * Known active and suspended subscriptions expose Play management instead.
+ *
+ * @param isTrialJustStarted Request and acknowledge the first-call notice while the trial is active.
+ * @param modifier Layout modifier for the pricing content.
+ * @param viewModel Store and trial presentation state, retained across configuration changes.
+ * @param onContinue Leave pricing after "Kostenlos weiter nutzen" or the "Zurück" button
+ * shown for an active or suspended subscription.
+ * The host supplies navigation; the default callback leaves the screen in place.
  */
 @Composable
 fun PricingScreen(
@@ -108,6 +122,7 @@ fun PricingScreen(
             viewModel.refreshTrial()
         }
     }
+    // Re-evaluate presentation after trial loading or an in-place route-argument replacement.
     LaunchedEffect(viewModel, showTrialNotice) {
         if (showTrialNotice) viewModel.markTrialNoticeSeen()
     }
@@ -260,7 +275,14 @@ fun PricingScreen(
     }
 }
 
-/** Open a known tier's Play page, or the subscription list when no active tier is known. */
+/**
+ * Open Play subscription management through an external activity.
+ *
+ * @param context Activity-capable context used to launch the link.
+ * @param tier Active tier for a product-specific page, or `null` for the full subscription list.
+ * @return Whether an activity accepted the link.
+ * Missing handlers and security restrictions return `false` for an in-app fallback message.
+ */
 internal fun openSubscriptionManagement(context: Context, tier: SubscriptionTier?): Boolean {
     val uri = Uri.parse("https://play.google.com/store/account/subscriptions").buildUpon()
         .apply {
@@ -280,7 +302,7 @@ internal fun openSubscriptionManagement(context: Context, tier: SubscriptionTier
     }
 }
 
-/** A note telling the user that their first connected call started the trial. */
+/** Announce the trial duration after the first connected call recorded by trial tracking. */
 @Composable
 private fun TrialNotice(modifier: Modifier = Modifier) {
     Card(
@@ -299,8 +321,9 @@ private fun TrialNotice(modifier: Modifier = Modifier) {
 }
 
 /**
- * Open pricing from the menu without stacking another copy over an existing trial notice.
- * Replacing the argument removes the notice, while back still leads where it led before.
+ * Open ordinary pricing from the menu, closed-service screen, or expiry reminder.
+ * If pricing is already on top, replace its route argument with [PricingScreen]'s default
+ * to clear the first-call notice and preserve the existing Back destination.
  */
 fun NavController.navigateToPricing() {
     navigate(route = PricingScreen()) {
@@ -308,6 +331,7 @@ fun NavController.navigateToPricing() {
     }
 }
 
+/** Preview pricing with a fresh-install trial state and fixed store offers. */
 @Preview(showBackground = true, showSystemUi = true, locale = "de-rDE")
 @Composable
 @SuppressLint("ViewModelConstructorInComposable")

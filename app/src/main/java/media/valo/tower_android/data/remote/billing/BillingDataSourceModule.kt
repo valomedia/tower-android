@@ -29,6 +29,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+/** Share one Play connection and checkout coordinator across application consumers. */
 @Module
 @InstallIn(SingletonComponent::class)
 interface BillingDataSourceModule {

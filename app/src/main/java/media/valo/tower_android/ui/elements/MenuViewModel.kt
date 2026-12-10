@@ -37,10 +37,10 @@ import java.io.IOException
 import javax.inject.Inject
 
 /**
- * `ViewModel` for `Menu`.
+ * Profile details and subscription badge for the navigation drawer.
  *
- * @param preferencesManager    `PreferencesManager` dependency.
- * @param billingRepository     Current paid ownership, refreshed by the application root.
+ * @param preferencesManager Persisted user identity and local trial snapshots.
+ * @param billingRepository Shared store ownership, refreshed by the application root.
  */
 @HiltViewModel
 class MenuViewModel @Inject constructor(
@@ -70,12 +70,18 @@ class MenuViewModel @Inject constructor(
      */
     val lastNameFlow: Flow<String?> = preferencesManager.profileRepository.lastNameFlow
 
-    /** Paid ownership takes precedence over the trial snapshot. */
+    /**
+     * German subscription badge, ordered by active tier, other active ownership,
+     * suspended subscription, pending purchase, then local trial status.
+     * Expired trials show free usage; an unstarted trial yields `null` to omit the badge.
+     *
+     * Recollect on drawer opening or foreground to update the remaining trial days.
+     * A trial-read failure falls back to store ownership for the badge.
+     */
     val subscriptionBadgeFlow: Flow<String?> = combine(
         preferencesManager.settingsRepository.trialStateFlow.catch { error ->
             if (error !is IOException) throw error
             Log.w("MenuViewModel", "Could not read the trial state", error)
-            // Storage failure must not prevent navigation or hide known paid ownership.
             emit(TrialState(remainingDays = null))
         },
         billingRepository.state

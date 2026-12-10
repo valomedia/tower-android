@@ -69,7 +69,9 @@ import media.valo.tower_android.ui.routes.profile.ProfileScreen
 import media.valo.tower_android.ui.theme.TowerTheme
 
 /**
- * The drawer containing the menu.
+ * Navigation drawer showing the profile and subscription status.
+ * The subscription badge is recollected on each opening and foreground entry
+ * to refresh its wall-clock trial snapshot.
  *
  * @param modifier      `Modifier` for this element.
  * @param viewModel     `MenuViewModel` dependency.
@@ -94,7 +96,7 @@ fun Menu(
     var lastName by remember(viewModel) { mutableStateOf("") }
     var badgeLabel by remember(viewModel) { mutableStateOf<String?>(null) }
 
-    // An empty badge would still take up space before the first call.
+    // A null slot collapses badge spacing when the view model has no status label.
     val subscriptionBadge: (@Composable () -> Unit)? =
         badgeLabel?.let { label -> ({ Text(text = label) }) }
 

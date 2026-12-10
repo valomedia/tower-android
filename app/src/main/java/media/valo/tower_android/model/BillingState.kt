@@ -19,17 +19,26 @@
 package media.valo.tower_android.model
 
 /**
- * Store ownership only, not a server entitlement or permission to make calls.
- * Readiness requires a successful ownership query, not merely a catalogue response.
- * A failed refresh preserves the last known ownership and reports an error.
+ * Google Play ownership and operation status for pricing, menu badges, and trial reminders.
+ * A failed refresh preserves the last known ownership while clearing [isReady] and reporting [error].
+ *
+ * @property ownedTier First recognized active tier in declaration order,
+ * or `null` for absent or unrecognized active products.
+ * @property hasActiveSubscription Whether Play reports a purchased, unsuspended subscription,
+ * including products outside the known tiers.
+ * @property hasPendingPurchase Whether a purchase is awaiting payment or confirmation in Play.
+ * @property hasSuspendedSubscription Whether any subscription is paused or otherwise suspended,
+ * including products outside the known tiers.
+ * @property isReady Whether ownership has been queried successfully and Play is connected.
+ * @property isProcessing Whether an ownership refresh or checkout is in progress.
+ * A checkout accepted by Play remains in progress until its purchase callback arrives.
+ * @property error German user-facing message, or `null` when clear.
+ * Checkout errors take precedence over acknowledgement errors, then refresh errors.
  */
 data class BillingState(
-    /** The recognized active tier, if any; null does not imply absence of ownership. */
     val ownedTier: SubscriptionTier? = null,
-    /** Includes unrecognized active products, but excludes pending and suspended purchases. */
     val hasActiveSubscription: Boolean = ownedTier != null,
     val hasPendingPurchase: Boolean = false,
-    /** Includes paused or otherwise suspended subscriptions, even for unrecognized products. */
     val hasSuspendedSubscription: Boolean = false,
     val isReady: Boolean = false,
     val isProcessing: Boolean = false,
