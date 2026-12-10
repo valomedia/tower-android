@@ -426,6 +426,12 @@ class PricingScreenRobolectricTest {
 
         composeTestRule.onNodeWithText("Dein Abo Basic ist aktiv.", substring = true)
             .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Die kostenlose Nutzung kündigt kein bestehendes Abo", substring = true)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(
+            "Ein Tarifwechsel ist in der App nicht möglich. " +
+                "Verwalten oder kündigen kannst du es bei Google Play."
+        ).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Abo bei Google Play verwalten")
             .performScrollTo().assertIsEnabled()
         composeTestRule.onNodeWithText("Kostenlos weiter nutzen").assertDoesNotExist()

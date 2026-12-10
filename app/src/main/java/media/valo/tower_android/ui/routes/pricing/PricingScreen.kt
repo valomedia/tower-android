@@ -239,8 +239,7 @@ fun PricingScreen(
                 }
                 Text(
                     "Ein Tarifwechsel ist in der App nicht möglich. " +
-                        "Die kostenlose Nutzung kündigt kein bestehendes Abo; " +
-                        "verwalten oder kündigen kannst du es bei Google Play.",
+                        "Verwalten oder kündigen kannst du es bei Google Play.",
                     modifier = Modifier.padding(8.dp)
                 )
                 OutlinedButton(
