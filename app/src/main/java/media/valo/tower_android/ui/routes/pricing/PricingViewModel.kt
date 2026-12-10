@@ -212,7 +212,9 @@ class PricingViewModel @Inject constructor(
     }
 
     /**
-     * Dismiss the displayed [messages], preserving failures that arrived during presentation.
+     * Dismiss errors whose current message matches one of the displayed [messages].
+     * A matching store message resets the repository's purchase, restoration, and acknowledgement errors.
+     * Local action, offer, and trial errors are matched individually.
      * Ownership and purchase eligibility retain their current values.
      */
     fun clearError(messages: List<String> = errors) {

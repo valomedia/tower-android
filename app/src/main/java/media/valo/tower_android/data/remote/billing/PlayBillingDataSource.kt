@@ -512,7 +512,7 @@ class PlayBillingDataSource internal constructor(
 }
 
 /**
- * Select the first base plan whose final pricing phase renews monthly (`P1M` in Play's format).
+ * Select the first base plan whose final pricing phase has a one-month billing period (`P1M`).
  * Play identifies base plans with a null offer ID; introductory offers have their own IDs.
  * Both displayed prices and checkout tokens use this selection.
  *

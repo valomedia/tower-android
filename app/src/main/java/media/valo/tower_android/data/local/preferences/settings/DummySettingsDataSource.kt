@@ -28,7 +28,8 @@ import kotlinx.coroutines.flow.flow
 
 /**
  * Preview settings for a fresh install awaiting its first connected call.
- * Every preference emits `null`; writes leave that fixed preview state unchanged.
+ * The API endpoint emits an empty string; other preferences emit `null`.
+ * Writes leave that fixed preview state unchanged.
  */
 class DummySettingsDataSource : SettingsDataSource {
 

@@ -342,7 +342,7 @@ private fun TrialNotice(modifier: Modifier = Modifier) {
 }
 
 /**
- * Open ordinary pricing from the menu, closed-service screen, or expiry reminder.
+ * Open ordinary pricing from the menu or expiry reminder.
  * If pricing is already on top, replace its route argument with [PricingScreen]'s default
  * to clear the first-call notice and preserve the existing Back destination.
  */
