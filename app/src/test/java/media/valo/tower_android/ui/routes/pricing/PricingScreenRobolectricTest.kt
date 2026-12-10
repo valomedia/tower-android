@@ -25,9 +25,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
@@ -539,6 +541,8 @@ class PricingScreenRobolectricTest {
             assertTrue(vm.isLoading)
             assertEquals(2, refreshes)
         }
+        composeTestRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .assertIsDisplayed()
         composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
             .assertDoesNotExist()
         composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
@@ -548,6 +552,8 @@ class PricingScreenRobolectricTest {
             ready.complete(Unit)
         }
         composeTestRule.runOnIdle { assertFalse(vm.isLoading) }
+        composeTestRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .assertDoesNotExist()
         composeTestRule.onNodeWithText("Keine Verbindung").assertIsDisplayed()
         composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
             .assertExists()
