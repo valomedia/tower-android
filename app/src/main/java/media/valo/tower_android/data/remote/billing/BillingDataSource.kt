@@ -23,21 +23,53 @@ package media.valo.tower_android.data.remote.billing
 //  Tower_Android
 //
 
+import android.app.Activity
+import kotlinx.coroutines.flow.StateFlow
+import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
+import media.valo.tower_android.model.SubscriptionTier
 
 /**
- * A data source representing the store the subscriptions are sold through.
+ * Store catalogue, ownership restoration, and checkout for subscription tiers.
+ * UI callers observe [state] for ownership changes and operation outcomes.
  */
 interface BillingDataSource {
 
+    /** Latest ownership snapshot, store readiness, checkout progress, and user-facing error. */
+    val state: StateFlow<BillingState>
+
     /**
-     * Fetch what the store has to say about the subscription tiers.
+     * Restore current store ownership and schedule outstanding purchase acknowledgements.
+     * Failures are published through [state], retaining the last known ownership.
+     * Successful restoration clears the refresh error;
+     * checkout and acknowledgement errors retain their own lifetimes.
+     */
+    suspend fun refreshPurchases()
+
+    /**
+     * Launch checkout for a new subscription's monthly base plan.
+     * Requires a ready store and an empty subscription inventory,
+     * including pending and suspended purchases.
      *
-     * Tiers the store does not know about, or does not want to tell us about, are left out, so
-     * the result can be shorter than the list of tiers, down to empty.
+     * Returns after Play handles the launch request;
+     * observe [state] for the asynchronous checkout result.
+     * Once accepted, checkout stays reserved until the purchase callback or process restart.
+     * The caller owns preflight cancellation when the host stops or leaves composition.
      *
-     * @return The offers for the tiers the store knows about.
+     * @param activity Current checkout host, alive through the handoff to Play.
+     * @param tier Tier whose current product and monthly plan are queried before launch.
+     * @throws BillingException if preflight or launch fails, after publishing the error to [state].
+     */
+    suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier)
+
+    /** Dismiss displayed errors while preserving ownership and outstanding operations. */
+    fun clearError()
+
+    /**
+     * Fetch store names, descriptions, and formatted monthly base-plan prices.
+     * Only recognized tiers with an available monthly base plan are included.
      *
+     * @return Available offers, possibly an empty list.
      * @throws BillingException if the store cannot be reached or refuses the request.
      */
     suspend fun getSubscriptionOffers(): List<SubscriptionOffer>
@@ -45,9 +77,14 @@ interface BillingDataSource {
 }
 
 /**
- * The store could not be asked about the subscriptions.
+ * A store failure with a message suitable for display in pricing.
  *
- * @param message   What went wrong, including the store's own debug message where there is one.
- * @param cause     What was thrown underneath, if anything was.
+ * @param message German user-facing explanation containing only app-controlled text.
+ * @param cause Underlying failure, when available.
+ * @property responseCode Play's machine-readable failure code, when available.
  */
-class BillingException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class BillingException(
+    message: String,
+    cause: Throwable? = null,
+    val responseCode: Int? = null
+) : Exception(message, cause)

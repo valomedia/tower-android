@@ -27,9 +27,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 /**
- * A dummy implementation of `SettingsDataSource`.
- *
- * This discards anything put into it and will always emit `null` for all fields.
+ * Preview settings for a fresh install awaiting its first connected call.
+ * The API endpoint emits an empty string; other preferences emit `null`.
+ * Writes leave that fixed preview state unchanged.
  */
 class DummySettingsDataSource : SettingsDataSource {
 
@@ -43,10 +43,14 @@ class DummySettingsDataSource : SettingsDataSource {
 
     override val trialStartedAtFlow: Flow<Long?> = flow { emit(null) }
 
-    override suspend fun setTrialStartedAt(trialStartedAt: Long?) = Unit
+    override suspend fun startTrialIfNeeded(now: Long) = Unit
 
     override val trialNoticeSeenFlow: Flow<Boolean?> = flow { emit(null) }
 
     override suspend fun setTrialNoticeSeen(seen: Boolean?) = Unit
+
+    override val trialExpiryNoticeSeenFlow: Flow<Boolean?> = flow { emit(null) }
+
+    override suspend fun setTrialExpiryNoticeSeen(seen: Boolean?) = Unit
 
 }

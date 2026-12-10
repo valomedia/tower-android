@@ -23,6 +23,12 @@ package media.valo.tower_android
 //  Tower_Android
 //
 
+import android.app.Activity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import media.valo.tower_android.model.BillingState
+import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.data.remote.billing.BillingDataSource
 import media.valo.tower_android.data.remote.billing.BillingException
 import media.valo.tower_android.model.SubscriptionOffer
@@ -35,10 +41,55 @@ import media.valo.tower_android.model.SubscriptionOffer
  * @param offers    The offers to answer with, or `null` to fail the way an unreachable store would.
  */
 class FakeBillingDataSource(
-    var offers: List<SubscriptionOffer>? = emptyList()
+    var offers: List<SubscriptionOffer>? = emptyList(),
+    initialState: BillingState = BillingState(isReady = true)
 ) : BillingDataSource {
 
+    private val mutableState = MutableStateFlow(initialState)
+    override val state = mutableState.asStateFlow()
+    private var checkoutError = initialState.error
+    var refreshCount = 0
+        private set
+    val launchedTiers = mutableListOf<SubscriptionTier>()
+    var refreshError: String? = null
+    var launchError: String? = null
+
+    fun setState(state: BillingState) {
+        checkoutError = state.error
+        mutableState.value = state
+    }
+
+    override suspend fun refreshPurchases() {
+        refreshCount++
+        mutableState.update {
+            it.copy(isReady = refreshError == null, error = checkoutError ?: refreshError)
+        }
+    }
+
+    override suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier) {
+        val error = launchError ?: when {
+            state.value.isProcessing -> "Bitte warte, bis der aktuelle Vorgang abgeschlossen ist."
+            state.value.hasPendingPurchase -> "Ein Kauf wartet noch auf Bestätigung."
+            state.value.hasActiveSubscription || state.value.hasSuspendedSubscription ->
+                "Es besteht bereits ein Abonnement."
+            !state.value.isReady -> "Google Play ist derzeit nicht erreichbar."
+            else -> null
+        }
+        checkoutError = error
+        if (error != null) {
+            mutableState.update { it.copy(error = error) }
+            throw BillingException(error)
+        }
+        launchedTiers += tier
+        mutableState.update { it.copy(isProcessing = true, error = null) }
+    }
+
+    override fun clearError() {
+        checkoutError = null
+        mutableState.update { it.copy(error = null) }
+    }
+
     override suspend fun getSubscriptionOffers(): List<SubscriptionOffer> =
-        offers ?: throw BillingException("The store could not be reached.")
+        offers ?: throw BillingException("Google Play ist derzeit nicht erreichbar.")
 
 }

@@ -44,6 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -57,7 +60,8 @@ import media.valo.tower_android.data.local.preferences.profile.DummyProfileDataS
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.DummySettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
-import media.valo.tower_android.model.SubscriptionStatus
+import media.valo.tower_android.data.remote.billing.BillingRepository
+import media.valo.tower_android.data.remote.billing.DummyBillingDataSource
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
 import media.valo.tower_android.ui.routes.pricing.navigateToPricing
@@ -65,7 +69,9 @@ import media.valo.tower_android.ui.routes.profile.ProfileScreen
 import media.valo.tower_android.ui.theme.TowerTheme
 
 /**
- * The drawer containing the menu.
+ * Navigation drawer showing the profile and subscription status.
+ * The subscription badge is recollected on each opening and foreground entry
+ * to refresh its wall-clock trial snapshot.
  *
  * @param modifier      `Modifier` for this element.
  * @param viewModel     `MenuViewModel` dependency.
@@ -84,28 +90,28 @@ fun Menu(
     val scope = rememberCoroutineScope()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
 
-    var userId by remember { mutableStateOf("") }
-    var firstName by remember { mutableStateOf("") }
-    var lastName by remember { mutableStateOf("") }
-    var subscriptionStatus by remember { mutableStateOf(SubscriptionStatus.NONE) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var userId by remember(viewModel) { mutableStateOf("") }
+    var firstName by remember(viewModel) { mutableStateOf("") }
+    var lastName by remember(viewModel) { mutableStateOf("") }
+    var badgeLabel by remember(viewModel) { mutableStateOf<String?>(null) }
 
-    // Before the first call there is no status to show, and an empty badge would still take up
-    // its slot next to the label.
+    // A null slot collapses badge spacing when the view model has no status label.
     val subscriptionBadge: (@Composable () -> Unit)? =
-        subscriptionStatus.label?.let { label -> ({ Text(text = label) }) }
+        badgeLabel?.let { label -> ({ Text(text = label) }) }
 
-    LaunchedEffect(Unit) {
-        scope.launch {
-            viewModel.userIdFlow.collect { userId = it ?: "" }
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { viewModel.userIdFlow.collect { userId = it ?: "" } }
+            launch { viewModel.firstNameFlow.collect { firstName = it ?: "" } }
+            launch { viewModel.lastNameFlow.collect { lastName = it ?: "" } }
         }
-        scope.launch {
-            viewModel.firstNameFlow.collect { firstName = it ?: "" }
-        }
-        scope.launch {
-            viewModel.lastNameFlow.collect { lastName = it ?: "" }
-        }
-        scope.launch {
-            viewModel.subscriptionStatusFlow.collect { subscriptionStatus = it }
+    }
+    LaunchedEffect(viewModel, lifecycleOwner, drawerState.isOpen) {
+        if (drawerState.isOpen) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.subscriptionBadgeFlow.collect { badgeLabel = it }
+            }
         }
     }
 
@@ -167,7 +173,8 @@ fun MenuPreview() {
             settingsRepository = SettingsRepository(DummySettingsDataSource()),
             credentialRepository = CredentialRepository(DummyCredentialDataSource()),
             profileRepository = ProfileRepository(DummyProfileDataSource())
-        )
+        ),
+        billingRepository = BillingRepository(DummyBillingDataSource())
     )
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val navController = rememberNavController()

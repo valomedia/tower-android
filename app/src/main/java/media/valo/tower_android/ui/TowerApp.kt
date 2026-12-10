@@ -36,13 +36,24 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import media.valo.tower_android.ui.elements.AppBar
 import media.valo.tower_android.ui.elements.Menu
@@ -58,11 +69,16 @@ import media.valo.tower_android.ui.routes.login.LoginScreen
 import media.valo.tower_android.ui.routes.news.NewsScreen
 import media.valo.tower_android.ui.routes.outdated.OutdatedAppVersionScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
+import media.valo.tower_android.ui.routes.pricing.navigateToPricing
 import media.valo.tower_android.ui.routes.profile.ProfileScreen
 import media.valo.tower_android.ui.routes.settings.SettingsScreen
 
 /**
- * Ui entry point for the TOWER app.
+ * Compose application shell with the drawer, app bar, and typed navigation graph.
+ * Pricing continuation pops its current back-stack entry.
+ * [TrialExpiryNavigation] coordinates the optional expiry reminder alongside the graph.
+ *
+ * @param navController Host controller shared by the graph and app-wide navigation helpers.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -180,10 +196,56 @@ fun TowerApp(navController: NavHostController) {
                     val pricingScreen: PricingScreen = backStackEntry.toRoute()
                     PricingScreen(
                         isTrialJustStarted = pricingScreen.isTrialJustStarted,
-                        modifier = modifier
+                        snackbarHostState = snackbarHostState,
+                        modifier = modifier,
+                        onContinue = { navController.popBackStack() }
                     )
                 }
             }
         }
     }
+    TrialExpiryNavigation(navController = navController)
 }
+
+/**
+ * Present an eligible trial-expiry reminder as the ordinary pricing destination.
+ * Collect reminder eligibility while resumed and refresh ownership on each resume.
+ * Navigation waits for [canShowTrialExpiryNotice] and then records presentation,
+ * allowing any exit from pricing to dismiss this reminder.
+ *
+ * @param navController Controller whose current destination determines safe presentation.
+ * @param viewModel App-level reminder state retained across destination changes.
+ */
+@Composable
+internal fun TrialExpiryNavigation(
+    navController: NavHostController,
+    viewModel: TrialExpiryViewModel = hiltViewModel()
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val entry by navController.currentBackStackEntryAsState()
+    var showNotice by remember { mutableStateOf(false) }
+
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.onForeground()
+            try {
+                viewModel.showNotice.collect { showNotice = it }
+            } finally {
+                showNotice = false
+            }
+        }
+    }
+    LaunchedEffect(showNotice, entry) {
+        if (showNotice && entry?.destination.canShowTrialExpiryNotice()) {
+            navController.navigateToPricing()
+            viewModel.markNoticeShown()
+        }
+    }
+}
+
+/**
+ * Whether the current destination can yield to the optional expiry reminder.
+ * Home, news, and the closed-service screen are the allowed presentation points.
+ */
+internal fun NavDestination?.canShowTrialExpiryNotice(): Boolean =
+    this?.let { hasRoute<HomeScreen>() || hasRoute<NewsScreen>() || hasRoute<ClosedScreen>() } == true

@@ -20,40 +20,74 @@ package media.valo.tower_android.ui.routes.pricing
 
 import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
+import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
+import media.valo.tower_android.data.remote.billing.BillingDataSource
 import media.valo.tower_android.data.remote.billing.BillingRepository
+import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
+import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
+import kotlin.time.Duration.Companion.days
 
 //
 //  PricingScreenRobolectricTest.kt
 //  Tower_Android
 //
-
-/**
- * When the trial behind the screen started, in epoch milliseconds.
- */
-private const val TRIAL_STARTED_AT = 1_700_000_000_000L
 
 /**
  * The offers the store answers with when it can be reached.
@@ -92,9 +126,17 @@ class PricingScreenRobolectricTest {
     /**
      * The settings behind the screen, with the trial started and the notice still owed.
      */
-    private val settingsRepository = SettingsRepository(FakeSettingsDataSource()).apply {
-        runBlocking { startTrialIfNeeded(now = TRIAL_STARTED_AT) }
+    private val trialStartedAt = System.currentTimeMillis()
+    private val settingsRepository = SettingsRepository(
+        FakeSettingsDataSource(trialStartedAt = trialStartedAt)
+    )
+    private val lifecycleOwner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this).apply {
+            currentState = Lifecycle.State.RESUMED
+        }
     }
+    private var visible by mutableStateOf(true)
+    private val snackbarHostState = SnackbarHostState()
 
     /**
      * Stands in for the app scope.
@@ -103,6 +145,13 @@ class PricingScreenRobolectricTest {
      * as nothing behind the fakes ever suspends.
      */
     private val appScope = CoroutineScope(Dispatchers.Unconfined)
+    private val viewModelStore = ViewModelStore()
+
+    @After
+    fun tearDown() {
+        viewModelStore.clear()
+        appScope.cancel()
+    }
 
     /**
      * Show the pricing screen against a store in a given state.
@@ -113,21 +162,34 @@ class PricingScreenRobolectricTest {
      */
     private fun showPricing(
         offers: List<SubscriptionOffer>?,
-        isTrialJustStarted: Boolean = false
-    ) {
+        isTrialJustStarted: Boolean = false,
+        billing: BillingDataSource = FakeBillingDataSource(offers),
+        settings: SettingsRepository = settingsRepository,
+        onContinue: () -> Unit = {}
+    ): PricingViewModel {
         val viewModel = PricingViewModel(
-            billingRepository = BillingRepository(FakeBillingDataSource(offers)),
-            settingsRepository = settingsRepository,
+            billingRepository = BillingRepository(billing),
+            settingsRepository = settings,
             appScope = appScope
         )
+        viewModelStore.put("pricing", viewModel)
         composeTestRule.setContent {
-            PricingScreen(
-                isTrialJustStarted = isTrialJustStarted,
-                modifier = Modifier.fillMaxSize(),
-                viewModel = viewModel
-            )
+            if (visible) {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
+                        PricingScreen(
+                            isTrialJustStarted = isTrialJustStarted,
+                            snackbarHostState = snackbarHostState,
+                            modifier = Modifier.padding(padding).fillMaxSize(),
+                            viewModel = viewModel,
+                            onContinue = onContinue
+                        )
+                    }
+                }
+            }
         }
         composeTestRule.waitForIdle()
+        return viewModel
     }
 
     @Test
@@ -211,7 +273,7 @@ class PricingScreenRobolectricTest {
     }
 
     @Test
-    fun `does not mention the trial when opened from the menu`() {
+    fun `does not announce trial start when opened from the menu`() {
         showPricing(offers)
 
         composeTestRule.onNodeWithText("Testphase hat begonnen", substring = true).assertDoesNotExist()
@@ -231,4 +293,396 @@ class PricingScreenRobolectricTest {
         assertTrue(settingsRepository.isTrialNoticePending())
     }
 
+    @Test
+    fun `buy stays enabled before during and after trial`() {
+        val startedAt = MutableStateFlow<Long?>(null)
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = startedAt
+        }
+        showPricing(offers, settings = SettingsRepository(settings))
+        assertAllPurchasesEnabled()
+
+        composeTestRule.runOnIdle { startedAt.value = trialStartedAt }
+        assertAllPurchasesEnabled()
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch $TRIAL_DURATION_DAYS Tage.")
+            .performScrollTo().assertIsDisplayed()
+
+        composeTestRule.runOnIdle { startedAt.value = 0L }
+        assertAllPurchasesEnabled()
+        composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.")
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `menu entry shows current remaining days including singular`() {
+        val settings = SettingsRepository(FakeSettingsDataSource(
+            trialStartedAt = trialStartedAt - (TRIAL_DURATION_DAYS - 1).days.inWholeMilliseconds
+        ))
+        showPricing(offers, settings = settings)
+
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 1 Tag.")
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `restored start argument cannot announce an expired trial`() {
+        val settings = SettingsRepository(FakeSettingsDataSource(trialStartedAt = 0L))
+        showPricing(offers, isTrialJustStarted = true, settings = settings)
+
+        composeTestRule.onNodeWithText("Testphase hat begonnen", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.")
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `free choice works offline calls navigation and acknowledges expiry without a purchase`() {
+        val settings = SettingsRepository(FakeSettingsDataSource(trialStartedAt = 0L))
+        val billing = FakeBillingDataSource(offers = null).apply { refreshError = "Offline" }
+        var continued = false
+        showPricing(null, billing = billing, settings = settings, onContinue = { continued = true })
+
+        composeTestRule.onNodeWithText("Kostenlos weiter nutzen")
+            .performScrollTo().assertIsEnabled().performClick()
+
+        composeTestRule.runOnIdle {
+            assertTrue(continued)
+            assertTrue(runBlocking { settings.trialExpiryNoticeSeenFlow.first() })
+            assertTrue(billing.launchedTiers.isEmpty())
+            assertEquals(1, billing.refreshCount)
+        }
+        for (tier in SubscriptionTier.entries) {
+            composeTestRule.onNodeWithText("${tier.title} abonnieren").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun `foreground and screen reentry refresh the same view model without querying billing`() {
+        var startedAt = trialStartedAt
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow { emit(startedAt) }
+        }
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing, settings = SettingsRepository(settings))
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.")
+            .performScrollTo().assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            lifecycleOwner.lifecycle.currentState = Lifecycle.State.CREATED
+            startedAt = trialStartedAt - 9.days.inWholeMilliseconds
+        }
+        composeTestRule.runOnIdle {
+            lifecycleOwner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 1 Tag.")
+            .performScrollTo().assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            visible = false
+            startedAt = 0L
+        }
+        composeTestRule.runOnIdle { visible = true }
+        composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.")
+            .performScrollTo().assertIsDisplayed()
+        assertEquals(1, billing.refreshCount)
+    }
+
+    @Test
+    fun `purchase uses host once and processing disables all tiers`() {
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing)
+
+        composeTestRule.onNodeWithText("Mini abonnieren").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Mini abonnieren").performClick()
+
+        composeTestRule.runOnIdle {
+            assertEquals(listOf(SubscriptionTier.MINI), billing.launchedTiers)
+        }
+        for (tier in SubscriptionTier.entries) {
+            composeTestRule.onNodeWithText("${tier.title} abonnieren").assertIsNotEnabled()
+        }
+        composeTestRule.onNodeWithText("Kostenlos weiter nutzen").assertIsEnabled()
+    }
+
+    @Test
+    fun `pending purchase is visible and blocks all tiers but not free`() {
+        val billing = FakeBillingDataSource(
+            offers, BillingState(hasPendingPurchase = true, isReady = true)
+        )
+        showPricing(offers, billing = billing)
+
+        composeTestRule.onNodeWithText("Dein Kauf wartet auf Bestätigung", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        for (tier in SubscriptionTier.entries) {
+            composeTestRule.onNodeWithText("${tier.title} abonnieren").assertIsNotEnabled()
+        }
+        composeTestRule.onNodeWithText("Kostenlos weiter nutzen").assertIsEnabled()
+    }
+
+    @Test
+    fun `owned tier offers management with standard navigation instead of free choice`() {
+        val billing = FakeBillingDataSource(
+            offers, BillingState(ownedTier = SubscriptionTier.BASIC, isReady = true)
+        )
+        var continued = false
+        showPricing(offers, billing = billing, onContinue = { continued = true })
+
+        composeTestRule.onNodeWithText("Dein Abo Basic ist aktiv.", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Die kostenlose Nutzung kündigt kein bestehendes Abo", substring = true)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(
+            "Ein Tarifwechsel ist in der App nicht möglich. " +
+                "Verwalten oder kündigen kannst du es bei Google Play."
+        ).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Abo bei Google Play verwalten")
+            .performScrollTo().assertIsEnabled()
+        composeTestRule.onNodeWithText("Kostenlos weiter nutzen").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Aktives Abo").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Mini abonnieren").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Power abonnieren").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
+        composeTestRule.runOnIdle {
+            assertFalse(continued)
+            assertFalse(runBlocking { settingsRepository.trialExpiryNoticeSeenFlow.first() })
+            assertEquals(SubscriptionTier.BASIC, billing.state.value.ownedTier)
+            assertTrue(billing.launchedTiers.isEmpty())
+        }
+    }
+
+    @Test
+    fun `unknown active subscription offers generic management instead of another purchase`() {
+        val billing = FakeBillingDataSource(
+            offers, BillingState(hasActiveSubscription = true, isReady = true)
+        )
+        var continued = false
+        showPricing(offers, billing = billing, onContinue = { continued = true })
+
+        composeTestRule.onNodeWithText("Dein Abo ist aktiv.")
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Kostenlos weiter nutzen").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Aktives Abo").assertDoesNotExist()
+        for (tier in SubscriptionTier.entries) {
+            composeTestRule.onNodeWithText("${tier.title} abonnieren").assertIsNotEnabled()
+        }
+        composeTestRule.onNodeWithText("Abo bei Google Play verwalten")
+            .performScrollTo().assertIsEnabled().performClick()
+        composeTestRule.runOnIdle {
+            val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+            assertEquals("https://play.google.com/store/account/subscriptions", intent.data.toString())
+        }
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
+        composeTestRule.runOnIdle {
+            assertFalse(continued)
+            assertTrue(billing.state.value.hasActiveSubscription)
+            assertTrue(billing.launchedTiers.isEmpty())
+        }
+    }
+
+    @Test
+    fun `suspended subscription offers management with standard navigation`() {
+        val billing = FakeBillingDataSource(
+            offers, BillingState(hasSuspendedSubscription = true, isReady = true)
+        )
+        var continued = false
+        showPricing(offers, billing = billing, onContinue = { continued = true })
+
+        composeTestRule.onNodeWithText("Ein Abonnement ist pausiert oder ausgesetzt.", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Abo bei Google Play verwalten")
+            .performScrollTo().assertIsEnabled()
+        composeTestRule.onNodeWithText("Aktives Abo").assertDoesNotExist()
+        for (tier in SubscriptionTier.entries) {
+            composeTestRule.onNodeWithText("${tier.title} abonnieren").assertIsNotEnabled()
+        }
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
+        composeTestRule.runOnIdle {
+            assertFalse(continued)
+            assertTrue(billing.state.value.hasSuspendedSubscription)
+            assertTrue(billing.launchedTiers.isEmpty())
+        }
+    }
+
+    @Test
+    fun `pull to refresh restores purchases and prices after a billing error`() {
+        val billing = FakeBillingDataSource(null).apply { refreshError = "Keine Verbindung" }
+        showPricing(null, billing = billing)
+        composeTestRule.onNodeWithText("Keine Verbindung", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Mini abonnieren").assertIsNotEnabled()
+
+        composeTestRule.runOnIdle {
+            billing.offers = offers
+            billing.refreshError = null
+        }
+        composeTestRule.onNodeWithText("Erneut laden / Käufe wiederherstellen").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Unsere Abos").performScrollTo()
+        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+
+        assertAllPurchasesEnabled()
+        composeTestRule.onNodeWithText("Keine Verbindung", substring = true).assertDoesNotExist()
+        composeTestRule.runOnIdle { assertEquals(2, billing.refreshCount) }
+    }
+
+    @Test
+    fun `refresh indicator tracks a single restoration and stops after failure`() {
+        val fake = FakeBillingDataSource(offers)
+        var ready = CompletableDeferred(Unit)
+        var refreshes = 0
+        val billing = object : BillingDataSource by fake {
+            override suspend fun refreshPurchases() {
+                refreshes++
+                ready.await()
+                fake.refreshPurchases()
+            }
+        }
+        val vm = showPricing(offers, billing = billing)
+        composeTestRule.runOnIdle { ready = CompletableDeferred() }
+        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        composeTestRule.runOnIdle {
+            assertTrue(vm.isLoading)
+            assertEquals(2, refreshes)
+        }
+        composeTestRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .assertIsDisplayed()
+        composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .assertDoesNotExist()
+        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        composeTestRule.runOnIdle {
+            assertEquals(2, refreshes)
+            fake.refreshError = "Keine Verbindung"
+            ready.complete(Unit)
+        }
+        composeTestRule.runOnIdle { assertFalse(vm.isLoading) }
+        composeTestRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText("Keine Verbindung").assertIsDisplayed()
+        composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .assertExists()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `accessibility refresh action restores ownership and reloads trial days`() {
+        var startedAt = trialStartedAt
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow { emit(startedAt) }
+        }
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing, settings = SettingsRepository(settings))
+        composeTestRule.runOnIdle { startedAt = 0L }
+
+        composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .performCustomAccessibilityActionWithLabel("Abos aktualisieren und Käufe wiederherstellen")
+
+        composeTestRule.onNodeWithText("Deine kostenlose Testphase ist beendet.").assertIsDisplayed()
+        composeTestRule.runOnIdle { assertEquals(2, billing.refreshCount) }
+    }
+
+    @Test
+    fun `purchase failure is visible and can be dismissed`() {
+        val billing = FakeBillingDataSource(offers).apply { launchError = "Kauf fehlgeschlagen" }
+        showPricing(offers, billing = billing)
+        composeTestRule.onNodeWithText("Mini abonnieren").performScrollTo().performClick()
+
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Fehlermeldung schließen").assertDoesNotExist()
+        composeTestRule.runOnIdle {
+            assertEquals("Kauf fehlgeschlagen", snackbarHostState.currentSnackbarData!!.visuals.message)
+            snackbarHostState.currentSnackbarData!!.dismiss()
+        }
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertDoesNotExist()
+        assertAllPurchasesEnabled()
+
+        composeTestRule.onNodeWithText("Mini abonnieren").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertIsDisplayed()
+    }
+
+    @Test
+    fun `successful purchase state removes the previous launch failure without dismissal`() {
+        val billing = FakeBillingDataSource(offers).apply { launchError = "Kauf fehlgeschlagen" }
+        showPricing(offers, billing = billing)
+        composeTestRule.onNodeWithText("Mini abonnieren").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            billing.setState(BillingState(ownedTier = SubscriptionTier.MINI, isReady = true))
+        }
+
+        composeTestRule.onNodeWithText("Kauf fehlgeschlagen").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Dein Abo Mini ist aktiv.").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Zurück").assertDoesNotExist()
+    }
+
+    @Test
+    fun `new failures replace the current snackbar and survive its dismissal`() {
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing)
+        composeTestRule.runOnIdle {
+            billing.setState(billing.state.value.copy(error = "Erster Fehler"))
+        }
+        composeTestRule.onNodeWithText("Erster Fehler").assertIsDisplayed()
+        val previousSnackbar = snackbarHostState.currentSnackbarData!!
+
+        composeTestRule.runOnIdle {
+            billing.setState(billing.state.value.copy(error = "Neuer Fehler"))
+        }
+        composeTestRule.onNodeWithText("Neuer Fehler").assertIsDisplayed()
+        composeTestRule.runOnIdle { previousSnackbar.dismiss() }
+
+        composeTestRule.onNodeWithText("Erster Fehler").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Neuer Fehler").assertIsDisplayed()
+        assertEquals("Neuer Fehler", billing.state.value.error)
+    }
+
+    @Test
+    fun `trial read failure uses snackbar and omits stale trial status until retry`() {
+        var failing = false
+        val settings = object : SettingsDataSource by FakeSettingsDataSource() {
+            override val trialStartedAtFlow = flow {
+                if (failing) throw IOException("Storage unavailable")
+                emit(trialStartedAt)
+            }
+        }
+        val vm = showPricing(offers, settings = SettingsRepository(settings))
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            failing = true
+            vm.refreshTrial()
+        }
+        composeTestRule.onNodeWithText("Die verbleibende Testphase konnte nicht geladen werden.")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertDoesNotExist()
+        composeTestRule.runOnIdle { snackbarHostState.currentSnackbarData!!.dismiss() }
+        composeTestRule.onNodeWithText("Testphase wird geladen…").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertDoesNotExist()
+
+        composeTestRule.runOnIdle {
+            failing = false
+            vm.refreshTrial()
+        }
+        composeTestRule.onNodeWithText("Deine Testphase läuft noch 10 Tage.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `leaving pricing dismisses its snackbar while retaining the failure for reentry`() {
+        val billing = FakeBillingDataSource(offers)
+        showPricing(offers, billing = billing)
+        composeTestRule.runOnIdle { billing.setState(billing.state.value.copy(error = "Fehler")) }
+        composeTestRule.onNodeWithText("Fehler").assertIsDisplayed()
+
+        composeTestRule.runOnIdle { visible = false }
+        composeTestRule.runOnIdle {
+            assertEquals(null, snackbarHostState.currentSnackbarData)
+            assertEquals("Fehler", billing.state.value.error)
+            visible = true
+        }
+        composeTestRule.onNodeWithText("Fehler").assertIsDisplayed()
+    }
+
+    private fun assertAllPurchasesEnabled() {
+        for (tier in SubscriptionTier.entries) {
+            composeTestRule.onNodeWithText("${tier.title} abonnieren")
+                .performScrollTo().assertIsEnabled()
+        }
+    }
 }

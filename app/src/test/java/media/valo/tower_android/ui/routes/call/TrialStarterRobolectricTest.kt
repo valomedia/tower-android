@@ -26,6 +26,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -193,11 +194,12 @@ private class TrialSettingsDataSource(
         emitAll(delegate.trialStartedAtFlow)
     }
 
-    override suspend fun setTrialStartedAt(trialStartedAt: Long?) {
+    override suspend fun startTrialIfNeeded(now: Long) {
+        if (delegate.trialStartedAtFlow.first() != null) return
         trialStartWrites++
         trialStartGate?.await()
         trialStartWriteFailure?.let { throw it }
-        delegate.setTrialStartedAt(trialStartedAt)
+        delegate.startTrialIfNeeded(now)
     }
 
 }

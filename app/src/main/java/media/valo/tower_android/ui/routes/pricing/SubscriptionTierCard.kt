@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -57,9 +58,7 @@ import media.valo.tower_android.ui.theme.TowerTheme
 import media.valo.tower_android.ui.theme.Verdigris
 
 /**
- * The color a tier is coded with.
- *
- * This is only ever used for graphical elements such as outlines, never for text.
+ * Tier accent color for the card outline and graphic border.
  */
 private val SubscriptionTier.color: Color
     get() = when (this) {
@@ -80,23 +79,27 @@ private val SubscriptionTier.image: Int
     }
 
 /**
- * A card presenting one subscription tier.
+ * Present one subscription tier with store copy, its monthly price, and a checkout action.
+ * Local tier names and minute allowances remain visible while offers load or are unavailable.
+ * The purchase button requires an offer, completed loading, and an eligible, unowned tier.
  *
- * The card is outlined in the tier's color and shows the tier's graphic in a circular crop. The
- * name, description and price come from the store, so the card falls back to what it knows on
- * its own while they are loading or when the store has nothing to say about the tier.
- *
- * @param tier      The tier to present.
- * @param offer     What the store has to say about the tier, if anything.
- * @param isLoading Whether the store is still being asked.
- * @param modifier  `Modifier` for this element.
+ * @param tier Tier providing the graphic, accent color, and monthly minute allowance.
+ * @param offer Store name, description, and formatted price, or `null` while unavailable.
+ * @param isLoading Whether the store is still being asked for offers.
+ * @param modifier Layout modifier for the card.
+ * @param isOwned Whether this is the user's recognized active paid tier.
+ * @param canPurchase Whether store ownership, readiness, and the current host allow checkout.
+ * @param onPurchase Request checkout; the caller supplies the host and rechecks eligibility.
  */
 @Composable
 fun SubscriptionTierCard(
     tier: SubscriptionTier,
     offer: SubscriptionOffer?,
     isLoading: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOwned: Boolean = false,
+    canPurchase: Boolean = false,
+    onPurchase: () -> Unit = {}
 ) {
     OutlinedCard(
         border = BorderStroke(2.dp, tier.color),
@@ -144,6 +147,13 @@ fun SubscriptionTierCard(
                     style = MaterialTheme.typography.titleSmall
                 )
             }
+        }
+        Button(
+            onClick = onPurchase,
+            enabled = canPurchase && !isOwned && !isLoading && offer != null,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+        ) {
+            Text(if (isOwned) "Aktives Abo" else "${tier.title} abonnieren")
         }
     }
 }

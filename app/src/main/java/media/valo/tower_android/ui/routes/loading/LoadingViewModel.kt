@@ -25,6 +25,8 @@ package media.valo.tower_android.ui.routes.loading
 
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import media.valo.tower_android.BuildConfig
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
@@ -151,12 +153,22 @@ class LoadingViewModel @Inject constructor(
                     || currentSchedule == null
                     || updateNeeded == null -> StartupDestination.Login
             !serviceOpen -> StartupDestination.Closed(schedule = currentSchedule)
-            settingsRepository.isTrialNoticePending() -> StartupDestination.Pricing
+            isTrialNoticePending() -> StartupDestination.Pricing
             settingsRepository.getLastSeenNewsVersion() != newestNewsVersion -> {
                 settingsRepository.setLastSeenNewsVersion(newestNewsVersion)
                 StartupDestination.News
             }
             else -> StartupDestination.Home
         }
+    }
+
+    /**
+     * Check the optional first-call notice with a one-second settings-read deadline.
+     * A timeout or read failure defers the notice to a later startup.
+     */
+    private suspend fun isTrialNoticePending(): Boolean = try {
+        withTimeoutOrNull(1_000L) { settingsRepository.isTrialNoticePending() } ?: false
+    } catch (_: IOException) {
+        false
     }
 }

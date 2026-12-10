@@ -26,9 +26,12 @@ package media.valo.tower_android.data.local.preferences.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import media.valo.tower_android.utils.SettingsDataStore
 import media.valo.tower_android.utils.get
 import media.valo.tower_android.utils.set
@@ -60,10 +63,18 @@ class DataStoreSettingsDataSource @Inject constructor(
 
     private val trialStartedAtKey: Preferences.Key<Long> = longPreferencesKey("trial_started_at")
 
-    override val trialStartedAtFlow: Flow<Long?> = dataStore.get(trialStartedAtKey)
+    /** Emit persisted trial starts, propagating read failures to the trial presentation layer. */
+    override val trialStartedAtFlow: Flow<Long?> =
+        dataStore.data.map { it[trialStartedAtKey] }.distinctUntilChanged()
 
-    override suspend fun setTrialStartedAt(trialStartedAt: Long?) =
-        dataStore.set(trialStartedAtKey, trialStartedAt)
+    /** Preserve the first recorded start using a single DataStore read-modify-write transaction. */
+    override suspend fun startTrialIfNeeded(now: Long) {
+        dataStore.edit { preferences ->
+            if (preferences[trialStartedAtKey] == null) {
+                preferences[trialStartedAtKey] = now
+            }
+        }
+    }
 
     private val trialNoticeSeenKey: Preferences.Key<Boolean> =
         booleanPreferencesKey("trial_notice_seen")
@@ -72,5 +83,12 @@ class DataStoreSettingsDataSource @Inject constructor(
 
     override suspend fun setTrialNoticeSeen(seen: Boolean?) =
         dataStore.set(trialNoticeSeenKey, seen)
+
+    private val trialExpiryNoticeSeenKey = booleanPreferencesKey("trial_expiry_notice_seen")
+
+    override val trialExpiryNoticeSeenFlow: Flow<Boolean?> = dataStore.get(trialExpiryNoticeSeenKey)
+
+    override suspend fun setTrialExpiryNoticeSeen(seen: Boolean?) =
+        dataStore.set(trialExpiryNoticeSeenKey, seen)
 
 }

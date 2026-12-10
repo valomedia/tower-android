@@ -61,7 +61,6 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import media.valo.tower_android.ui.routes.about.AboutScreen
 import media.valo.tower_android.ui.routes.call.CallScreen
-import media.valo.tower_android.ui.routes.closed.ClosedScreen
 import media.valo.tower_android.ui.routes.contact.ContactScreen
 import media.valo.tower_android.ui.routes.loading.LoadingScreen
 import media.valo.tower_android.ui.routes.login.LoginScreen
@@ -71,16 +70,13 @@ import media.valo.tower_android.ui.routes.settings.SettingsScreen
 import media.valo.tower_android.ui.theme.TowerTheme
 
 /**
- * The destinations that show no navigation icon.
- *
- * These are destinations the user must not be able to navigate away from: the loading screen,
- * the call screen, and the gates the rest of the app sits behind.
+ * Destinations whose navigation is controlled by startup, authentication, or the current call.
+ * Other destinations expose the drawer or a back button through the app bar.
  */
 internal val destinationsWithoutNavigationIcon = listOf(
     LoadingScreen::class,
     LoginScreen::class,
     CallScreen::class,
-    ClosedScreen::class,
     OutdatedAppVersionScreen::class
 )
 
