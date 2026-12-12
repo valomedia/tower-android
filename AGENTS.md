@@ -29,14 +29,23 @@ These instructions apply to the whole repository.
 
 ## Build and verification
 
-- CI uses JDK 17,
-  the Android SDK,
-  the Gradle version pinned in `gradle/wrapper/gradle-wrapper.properties`,
-  and runs:
+- `.github/workflows/ci.yml` calls the SHA-pinned
+  `valomedia/github-workflows/.github/workflows/android-ci.yml` reusable workflow.
+  It uses Temurin JDK 25,
+  the `ubuntu-latest` runner's Android SDK,
+  and the Gradle version pinned in `gradle/wrapper/gradle-wrapper.properties`.
+  Build, lint, and unit tests run in parallel:
 
   ```shell
+  ./gradlew assembleDebug --no-daemon
+  ./gradlew lintDebug --no-daemon
   ./gradlew testDebugUnitTest --no-daemon
   ```
+
+  The `unit-test-command` input also checks the XML reports for seven required Robolectric suites.
+  Preserve this guard when changing the workflow.
+  APK uploads and instrumented tests are disabled.
+  The shared workflow owns concurrency and cancels superseded runs on the same ref.
 
 - Only `gradle/wrapper/gradle-wrapper.properties` is checked in.
   The wrapper jar and the `gradlew` scripts are ignored by git,
