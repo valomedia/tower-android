@@ -23,3 +23,16 @@ jobs:
       lint-command: ./gradlew lintDebug --no-daemon
       unit-test-command: >-
         ./gradlew testDebugUnitTest --no-daemon
+      instrumented-test-command: |
+        adb shell settings put system accelerometer_rotation 0
+        adb shell settings put system user_rotation 0
+        adb shell settings put system font_scale 1.0
+        adb shell cmd uimode night no
+        bash scripts/run-instrumented-tests.sh
+      instrumented-test-api-level: 36
+      instrumented-test-arch: x86_64
+      instrumented-test-artifact-name: instrumented-test-review
+      instrumented-test-artifact-path: |
+        app/build/outputs/connected_android_test_additional_output/
+        app/build/reports/androidTests/
+        app/build/outputs/androidTest-results/

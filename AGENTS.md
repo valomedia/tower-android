@@ -44,7 +44,10 @@ These instructions apply to the whole repository.
 
   The `unit-test-command` input also checks the XML reports for seven required Robolectric suites.
   Preserve this guard when changing the workflow.
-  APK uploads and instrumented tests are disabled.
+  APK uploads are disabled.
+  Instrumented tests run on an API 36 x86_64 emulator via `scripts/run-instrumented-tests.sh`.
+  The `instrumented-test-review` artifact contains screenshots and Android test reports,
+  including available failure screenshots.
   The shared workflow owns concurrency and cancels superseded runs on the same ref.
 
 - Only `gradle/wrapper/gradle-wrapper.properties` is checked in.
@@ -111,6 +114,16 @@ These instructions apply to the whole repository.
   or `app/release/`.
 
 ## Testing notes
+
+- `TowerAppInstrumentedTest` launches the real activity only after Hilt injection and store seeding.
+  Keep the empty Compose rule and explicit `ActivityScenario` launch order.
+  Test-only modules replace both Ktor clients, billing, preference stores, and application scope.
+  Never leave the newsletter client live: signup sends contacts even without newsletter consent.
+  Script all HTTP requests and assert the script is consumed.
+  Keep calls, purchases, and external links outside these offline scenarios.
+- `bash scripts/run-instrumented-tests.sh` runs connected tests and requires all review checkpoints.
+  Add new checkpoint names to that script when extending the suite.
+  See `README.md` for prerequisites, single-test execution, and screenshot locations.
 
 - Unit tests use JUnit 4.
   Follow the existing backtick test-name style for behavior descriptions.
