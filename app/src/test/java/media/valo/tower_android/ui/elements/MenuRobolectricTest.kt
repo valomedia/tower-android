@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.lifecycle.ViewModelStore
 import androidx.compose.material3.DrawerState
@@ -39,6 +40,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -65,6 +68,7 @@ import media.valo.tower_android.ui.routes.closed.ClosedScreen
 import media.valo.tower_android.ui.screens.closed.ClosedScreenViewModel
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
+import media.valo.tower_android.ui.routes.vouchers.VoucherScreen
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -116,7 +120,8 @@ class MenuRobolectricTest {
     private fun showMenu(
         settings: SettingsRepository = settingsRepository,
         start: Any = HomeScreen,
-        initialDrawer: DrawerValue = DrawerValue.Open
+        initialDrawer: DrawerValue = DrawerValue.Open,
+        fontScale: Float = 1f
     ) {
         val profileRepository = ProfileRepository(FakeProfileDataSource())
         val viewModel = MenuViewModel(
@@ -134,7 +139,10 @@ class MenuRobolectricTest {
             navController = rememberNavController()
             drawerState = rememberDrawerState(initialValue = initialDrawer)
             val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale)
+            ) {
                 DismissibleNavigationDrawer(
                     drawerState = drawerState,
                     gesturesEnabled = false,
@@ -160,6 +168,7 @@ class MenuRobolectricTest {
                         ) {
                             composable<HomeScreen> { }
                             composable<PricingScreen> { }
+                            composable<VoucherScreen> { }
                             composable<ClosedScreen> { entry ->
                                 ClosedScreen(
                                     navController = navController,
@@ -191,6 +200,42 @@ class MenuRobolectricTest {
         composeTestRule.onNodeWithContentDescription("Menü").assertIsDisplayed()
         composeTestRule.onNodeWithText("Weiter").assertIsDisplayed()
         composeTestRule.onNodeWithText("Termin vereinbaren").assertIsDisplayed()
+    }
+
+    /** Voucher entry stays available without Play billing and preserves back navigation. */
+    @Test
+    fun `voucher redemption opens independently of billing and back returns home`() {
+        billing.setState(BillingState(isReady = false, error = "Offline"))
+        showMenu()
+
+        composeTestRule.onNodeWithText("Gutschein einlösen").assertIsDisplayed().performClick()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<VoucherScreen>() == true)
+            assertTrue(drawerState.isClosed)
+            navController.popBackStack()
+            assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
+            assertTrue(billing.refreshCount == 0)
+        }
+    }
+
+    /** The entire drawer scrolls so its last destination remains reachable with large text. */
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land")
+    fun `short landscape drawer scrolls to vouchers and back returns home`() {
+        showMenu(fontScale = 2f)
+
+        val profile = composeTestRule.onNodeWithText("Theo Test").assertIsDisplayed()
+        val initialProfileTop = profile.fetchSemanticsNode().positionInRoot.y
+        composeTestRule.onNodeWithText("Gutschein einlösen")
+            .performScrollTo().assertIsDisplayed()
+        assertTrue(profile.fetchSemanticsNode().positionInRoot.y < initialProfileTop)
+        composeTestRule.onNodeWithText("Gutschein einlösen").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<VoucherScreen>() == true)
+            assertTrue(drawerState.isClosed)
+            assertTrue(navController.popBackStack())
+            assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
+        }
     }
 
     @Test

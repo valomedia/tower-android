@@ -117,6 +117,7 @@ dependencies {
     implementation(libs.billing)
     implementation(libs.billing.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.ui.test.junit4)

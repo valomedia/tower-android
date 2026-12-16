@@ -72,6 +72,7 @@ import media.valo.tower_android.ui.routes.pricing.PricingScreen
 import media.valo.tower_android.ui.routes.pricing.navigateToPricing
 import media.valo.tower_android.ui.routes.profile.ProfileScreen
 import media.valo.tower_android.ui.routes.settings.SettingsScreen
+import media.valo.tower_android.ui.routes.vouchers.VoucherScreen
 
 /**
  * Compose application shell with the drawer, app bar, and typed navigation graph.
@@ -157,6 +158,9 @@ fun TowerApp(navController: NavHostController) {
                     ProfileScreen(
                         modifier = modifier
                     )
+                }
+                composable<VoucherScreen> {
+                    VoucherScreen(modifier = modifier)
                 }
                 composable<SettingsScreen> {
                     SettingsScreen(

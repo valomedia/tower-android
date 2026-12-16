@@ -26,6 +26,8 @@ package media.valo.tower_android.ui.elements
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +68,7 @@ import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
 import media.valo.tower_android.ui.routes.pricing.navigateToPricing
 import media.valo.tower_android.ui.routes.profile.ProfileScreen
+import media.valo.tower_android.ui.routes.vouchers.VoucherScreen
 import media.valo.tower_android.ui.theme.TowerTheme
 
 /**
@@ -118,45 +121,57 @@ fun Menu(
     ModalDrawerSheet(
         modifier = modifier
     ) {
-        ProfileCard(
-            userId = userId,
-            firstName = firstName,
-            lastName = lastName,
-            modifier = Modifier.padding(16.dp)
-        )
-        HorizontalDivider()
-        Column(modifier = Modifier.padding(16.dp)) {
-            NavigationDrawerItem(
-                label = { Text(text = "Startseite") },
-                selected = currentBackStackEntry?.destination?.hasRoute<HomeScreen>() == true,
-                onClick = {
-                    scope.launch {
-                        drawerState.close()
-                        navController.navigate(route = HomeScreen)
-                    }
-                }
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            ProfileCard(
+                userId = userId,
+                firstName = firstName,
+                lastName = lastName,
+                modifier = Modifier.padding(16.dp)
             )
-            NavigationDrawerItem(
-                label = { Text(text = "Benutzerprofil") },
-                selected = currentBackStackEntry?.destination?.hasRoute<ProfileScreen>() == true,
-                onClick = {
-                    scope.launch {
-                        drawerState.close()
-                        navController.navigate(route = ProfileScreen)
+            HorizontalDivider()
+            Column(modifier = Modifier.padding(16.dp)) {
+                NavigationDrawerItem(
+                    label = { Text(text = "Startseite") },
+                    selected = currentBackStackEntry?.destination?.hasRoute<HomeScreen>() == true,
+                    onClick = {
+                        scope.launch {
+                            drawerState.close()
+                            navController.navigate(route = HomeScreen)
+                        }
                     }
-                }
-            )
-            NavigationDrawerItem(
-                label = { Text(text = "Abo") },
-                badge = subscriptionBadge,
-                selected = currentBackStackEntry?.destination?.hasRoute<PricingScreen>() == true,
-                onClick = {
-                    scope.launch {
-                        drawerState.close()
-                        navController.navigateToPricing()
+                )
+                NavigationDrawerItem(
+                    label = { Text(text = "Benutzerprofil") },
+                    selected = currentBackStackEntry?.destination?.hasRoute<ProfileScreen>() == true,
+                    onClick = {
+                        scope.launch {
+                            drawerState.close()
+                            navController.navigate(route = ProfileScreen)
+                        }
                     }
-                }
-            )
+                )
+                NavigationDrawerItem(
+                    label = { Text(text = "Abo") },
+                    badge = subscriptionBadge,
+                    selected = currentBackStackEntry?.destination?.hasRoute<PricingScreen>() == true,
+                    onClick = {
+                        scope.launch {
+                            drawerState.close()
+                            navController.navigateToPricing()
+                        }
+                    }
+                )
+                NavigationDrawerItem(
+                    label = { Text(text = "Gutschein einlösen") },
+                    selected = currentBackStackEntry?.destination?.hasRoute<VoucherScreen>() == true,
+                    onClick = {
+                        scope.launch {
+                            drawerState.close()
+                            navController.navigate(route = VoucherScreen) { launchSingleTop = true }
+                        }
+                    }
+                )
+            }
         }
     }
 }

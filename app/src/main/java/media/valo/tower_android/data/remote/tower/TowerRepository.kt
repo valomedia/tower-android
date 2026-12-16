@@ -83,4 +83,11 @@ class TowerRepository @Inject constructor(
      */
     suspend fun cancelAssistance() = towerDataSource.cancelAssistance()
 
+    /**
+     * Redeem [code] once and return the backend's name, allowance, and expiry.
+     * Supply the canonical uppercase, hyphenated code.
+     * Failures propagate without retries because redemption is not idempotent.
+     */
+    suspend fun redeemVoucher(code: String) = towerDataSource.redeemVoucher(code)
+
 }
