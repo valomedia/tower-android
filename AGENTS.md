@@ -8,6 +8,13 @@
 ## Testing
 
 * `./gradlew :app:testDebugUnitTest --no-daemon` - run normal test suite.
+* `./gradlew :app:assembleDebugAndroidTest --no-daemon` - compile instrumented tests without a device.
+* `bash .github/scripts/instrumented-tests.sh` - run instrumented tests on one booted disposable emulator
+  and collect review screenshots; requires `adb` on `PATH`.
+  See README for artifacts and coverage.
+* Instrumented tests keep real activity, HTTP data sources and preference repositories.
+  Seed the strict HTTP script and isolated stores before launching the activity;
+  never replace mock transports with live services.
 
 ## Architecture
 

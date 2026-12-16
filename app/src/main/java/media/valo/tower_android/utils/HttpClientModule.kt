@@ -28,6 +28,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.Logging
@@ -51,6 +52,7 @@ annotation class NewsletterHttpClient
 @InstallIn(SingletonComponent::class)
 class HttpClientModule() {
 
+    /** Provide the production Tower transport with the shared HTTP contract. */
     @TowerHttpClient
     @Provides
     @Singleton
@@ -58,16 +60,7 @@ class HttpClientModule() {
         credentialRepository: CredentialRepository,
         @AppScope appScope: CoroutineScope
     ): HttpClient = HttpClient(OkHttp) {
-        expectSuccess = true
-        install(Logging) {
-            sanitizeHeader { header -> header == HttpHeaders.Authorization }
-        }
-        install(ContentNegotiation) {
-            json(Json {
-                    ignoreUnknownKeys = true
-                }
-            )
-        }
+        configureTowerHttpClient()
     }
 
     /**
@@ -77,8 +70,25 @@ class HttpClientModule() {
     @Provides
     @Singleton
     fun provideNewsletterHttpClient(): HttpClient = HttpClient(OkHttp) {
-        install(Logging) {
-            sanitizeHeader { header -> header == HttpHeaders.Authorization }
-        }
+        configureNewsletterHttpClient()
+    }
+}
+
+/**
+ * Apply Tower's response validation, logging and JSON contract to any engine.
+ * Instrumented tests use this same configuration with an in-process mock transport.
+ */
+internal fun HttpClientConfig<*>.configureTowerHttpClient() {
+    expectSuccess = true
+    configureNewsletterHttpClient()
+    install(ContentNegotiation) {
+        json(Json { ignoreUnknownKeys = true })
+    }
+}
+
+/** Apply the newsletter client's logging policy without changing its response handling. */
+internal fun HttpClientConfig<*>.configureNewsletterHttpClient() {
+    install(Logging) {
+        sanitizeHeader { header -> header == HttpHeaders.Authorization }
     }
 }
