@@ -41,9 +41,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -94,10 +92,10 @@ internal val destinationsWithBackButton = listOf(
 )
 
 /**
- * The bar at the top of the app containing the buttons for back, menu and more.
+ * The fixed bar at the top of the app containing the buttons for back, menu and more.
+ * Navigation stays visible while content scrolls or refreshes.
  *
  * @param modifier          `Modifier` for this element.
- * @param scrollBehavior    How the bar should behave when the content under it is scrolled.
  * @param drawerState       State of the drawer containing the menu.
  * @param navController     Used to navigate to the various screens.
  */
@@ -105,7 +103,6 @@ internal val destinationsWithBackButton = listOf(
 @Composable
 fun AppBar(
     modifier: Modifier = Modifier,
-    scrollBehavior: TopAppBarScrollBehavior,
     drawerState: DrawerState,
     navController: NavController
 ) {
@@ -211,7 +208,6 @@ fun AppBar(
                     }
                 }
             },
-            scrollBehavior = scrollBehavior,
             modifier = modifier
         )
     }
@@ -226,8 +222,6 @@ fun AppBar(
 @Preview(locale = "de-rDE")
 @Composable
 fun AppBarPreview(content: @Composable ((PaddingValues) -> Unit) = {}) {
-    val scrollBehavior =
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val navController = rememberNavController()
 
@@ -235,7 +229,6 @@ fun AppBarPreview(content: @Composable ((PaddingValues) -> Unit) = {}) {
         Scaffold(
             topBar = {
                 AppBar(
-                    scrollBehavior = scrollBehavior,
                     drawerState = drawerState,
                     navController = navController
                 )
