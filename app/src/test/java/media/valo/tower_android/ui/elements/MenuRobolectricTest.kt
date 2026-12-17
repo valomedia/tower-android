@@ -68,7 +68,6 @@ import media.valo.tower_android.ui.routes.closed.ClosedScreen
 import media.valo.tower_android.ui.screens.closed.ClosedScreenViewModel
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
-import media.valo.tower_android.ui.routes.vouchers.VoucherScreen
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -168,7 +167,6 @@ class MenuRobolectricTest {
                         ) {
                             composable<HomeScreen> { }
                             composable<PricingScreen> { }
-                            composable<VoucherScreen> { }
                             composable<ClosedScreen> { entry ->
                                 ClosedScreen(
                                     navController = navController,
@@ -202,15 +200,16 @@ class MenuRobolectricTest {
         composeTestRule.onNodeWithText("Termin vereinbaren").assertIsDisplayed()
     }
 
-    /** Voucher entry stays available without Play billing and preserves back navigation. */
+    /** Subscription entry stays available without Play billing and replaces the voucher route. */
     @Test
-    fun `voucher redemption opens independently of billing and back returns home`() {
+    fun `subscription opens independently of billing without a separate voucher entry`() {
         billing.setState(BillingState(isReady = false, error = "Offline"))
         showMenu()
 
-        composeTestRule.onNodeWithText("Gutschein einlösen").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Gutschein einlösen").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Abo").assertIsDisplayed().performClick()
         composeTestRule.runOnIdle {
-            assertTrue(navController.currentDestination?.hasRoute<VoucherScreen>() == true)
+            assertTrue(navController.currentDestination?.hasRoute<PricingScreen>() == true)
             assertTrue(drawerState.isClosed)
             navController.popBackStack()
             assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
@@ -220,18 +219,18 @@ class MenuRobolectricTest {
 
     /** The entire drawer scrolls so its last destination remains reachable with large text. */
     @Test
-    @Config(qualifiers = "w640dp-h320dp-land")
-    fun `short landscape drawer scrolls to vouchers and back returns home`() {
+    @Config(qualifiers = "w640dp-h240dp-land")
+    fun `short landscape drawer scrolls to subscription and back returns home`() {
         showMenu(fontScale = 2f)
 
         val profile = composeTestRule.onNodeWithText("Theo Test").assertIsDisplayed()
         val initialProfileTop = profile.fetchSemanticsNode().positionInRoot.y
-        composeTestRule.onNodeWithText("Gutschein einlösen")
+        composeTestRule.onNodeWithText("Abo")
             .performScrollTo().assertIsDisplayed()
         assertTrue(profile.fetchSemanticsNode().positionInRoot.y < initialProfileTop)
-        composeTestRule.onNodeWithText("Gutschein einlösen").performClick()
+        composeTestRule.onNodeWithText("Abo").performClick()
         composeTestRule.runOnIdle {
-            assertTrue(navController.currentDestination?.hasRoute<VoucherScreen>() == true)
+            assertTrue(navController.currentDestination?.hasRoute<PricingScreen>() == true)
             assertTrue(drawerState.isClosed)
             assertTrue(navController.popBackStack())
             assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)

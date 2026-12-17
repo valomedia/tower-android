@@ -32,6 +32,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -74,10 +75,14 @@ import media.valo.tower_android.data.local.preferences.settings.DummySettingsDat
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.data.remote.billing.DummyBillingDataSource
+import media.valo.tower_android.data.remote.tower.DummyTowerDataSource
+import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.model.FREE_MINUTES_PER_MONTH
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
 import media.valo.tower_android.ui.elements.AppBarPreview
+import media.valo.tower_android.ui.routes.vouchers.VoucherContent
+import media.valo.tower_android.ui.routes.vouchers.VoucherViewModel
 import media.valo.tower_android.utils.CoroutineScopeModule
 
 /**
@@ -90,7 +95,8 @@ import media.valo.tower_android.utils.CoroutineScopeModule
 data class PricingScreen(val isTrialJustStarted: Boolean = false)
 
 /**
- * Present trial status, subscription offers, optional checkout, and Play subscription management.
+ * Present trial status, subscription offers, checkout, Play management, and voucher redemption.
+ * Voucher redemption remains available independently of Play billing at the bottom of the screen.
  * New subscriptions can be purchased before, during, or after the local trial.
  * Free continuation is a local navigation action, available offline.
  * Known active and suspended subscriptions expose Play management instead.
@@ -101,6 +107,7 @@ data class PricingScreen(val isTrialJustStarted: Boolean = false)
  * @param snackbarHostState App-level host for dismissible purchase, price, and trial-read failures.
  * @param modifier Layout modifier for the pricing content.
  * @param viewModel Store and trial presentation state, retained across configuration changes.
+ * @param voucherViewModel Redemption state retained for this pricing destination, independent of refresh.
  * @param onContinue Leave pricing after "Kostenlos weiter nutzen".
  * The host supplies navigation; the default callback leaves the screen in place.
  */
@@ -115,6 +122,7 @@ fun PricingScreen(
             "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
         }, null
     ),
+    voucherViewModel: VoucherViewModel = hiltViewModel(),
     onContinue: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
@@ -166,7 +174,7 @@ fun PricingScreen(
     PullToRefreshBox(
         isRefreshing = viewModel.isLoading,
         onRefresh = viewModel::refresh,
-        modifier = modifier.semantics {
+        modifier = modifier.imePadding().semantics {
             if (!viewModel.isLoading && !viewModel.isLaunchingPurchase) {
                 customActions = listOf(
                     CustomAccessibilityAction("Abos aktualisieren und Käufe wiederherstellen") {
@@ -292,6 +300,13 @@ fun PricingScreen(
                     "verbraucht.",
                 modifier = Modifier.padding(8.dp)
             )
+            VoucherContent(
+                state = voucherViewModel.state,
+                onCodeChange = voucherViewModel::updateCode,
+                onRedeem = voucherViewModel::redeem,
+                onRedeemAnother = voucherViewModel::redeemAnother,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -369,7 +384,8 @@ fun PricingScreenPreview() {
                 billingRepository = BillingRepository(DummyBillingDataSource()),
                 settingsRepository = SettingsRepository(DummySettingsDataSource()),
                 appScope = CoroutineScopeModule().provideCoroutineScope()
-            )
+            ),
+            voucherViewModel = VoucherViewModel(TowerRepository(DummyTowerDataSource()))
         )
     }
 }

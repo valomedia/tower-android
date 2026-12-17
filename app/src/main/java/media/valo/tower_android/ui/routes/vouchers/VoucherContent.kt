@@ -22,12 +22,9 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -45,33 +42,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import kotlinx.serialization.Serializable
 import media.valo.tower_android.model.dummyRedeemedVoucher
 import media.valo.tower_android.ui.theme.TowerTheme
 import java.util.Date
 
-/** Typed navigation destination for redeeming a voucher. */
-@Serializable
-object VoucherScreen
-
-/** Display the destination-scoped redemption form and its retained confirmation. */
-@Composable
-fun VoucherScreen(
-    modifier: Modifier = Modifier,
-    viewModel: VoucherViewModel = hiltViewModel()
-) {
-    VoucherContent(
-        state = viewModel.state,
-        onCodeChange = viewModel::updateCode,
-        onRedeem = viewModel::redeem,
-        onRedeemAnother = viewModel::redeemAnother,
-        modifier = modifier
-    )
-}
-
 /**
  * Accessible code entry and a persistent receipt using the device's local date/time format.
+ * The containing screen owns scrolling and keyboard insets.
  * All submission paths use [onRedeem]; state ownership and duplicate prevention stay with the caller.
  * [VoucherUiState.receipt] describes only the just-confirmed redemption, not current entitlement.
  */
@@ -90,10 +67,7 @@ internal fun VoucherContent(
         onRedeem()
     }
     Column(
-        modifier = modifier
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+        modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(

@@ -51,9 +51,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
+import media.valo.tower_android.FakeTowerDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingRepository
+import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
@@ -66,6 +68,7 @@ import media.valo.tower_android.ui.routes.news.NewsScreen
 import media.valo.tower_android.ui.routes.outdated.OutdatedAppVersionScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
 import media.valo.tower_android.ui.routes.pricing.PricingViewModel
+import media.valo.tower_android.ui.routes.vouchers.VoucherViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,6 +125,10 @@ class TrialExpiryNavigationRobolectricTest {
                             snackbarHostState = remember { SnackbarHostState() },
                             modifier = Modifier.fillMaxSize(),
                             viewModel = pricing,
+                            voucherViewModel = remember {
+                                VoucherViewModel(TowerRepository(FakeTowerDataSource()))
+                                    .also { store.put("voucher", it) }
+                            },
                             onContinue = { navController.popBackStack() }
                         )
                     }

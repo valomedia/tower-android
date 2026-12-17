@@ -68,7 +68,6 @@ import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
 import media.valo.tower_android.ui.routes.pricing.navigateToPricing
 import media.valo.tower_android.ui.routes.profile.ProfileScreen
-import media.valo.tower_android.ui.routes.vouchers.VoucherScreen
 import media.valo.tower_android.ui.theme.TowerTheme
 
 /**
@@ -158,16 +157,6 @@ fun Menu(
                         scope.launch {
                             drawerState.close()
                             navController.navigateToPricing()
-                        }
-                    }
-                )
-                NavigationDrawerItem(
-                    label = { Text(text = "Gutschein einlösen") },
-                    selected = currentBackStackEntry?.destination?.hasRoute<VoucherScreen>() == true,
-                    onClick = {
-                        scope.launch {
-                            drawerState.close()
-                            navController.navigate(route = VoucherScreen) { launchSingleTop = true }
                         }
                     }
                 )

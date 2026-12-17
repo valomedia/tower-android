@@ -20,7 +20,10 @@ package media.valo.tower_android.ui.routes.vouchers
 
 import android.app.Application
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -63,8 +66,8 @@ import java.util.Date
 @OptIn(kotlin.time.ExperimentalTime::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, qualifiers = "de-rDE")
-class VoucherScreenRobolectricTest {
-    /** Compose host for the voucher destination. */
+class VoucherContentRobolectricTest {
+    /** Scrolling host for the embedded voucher content. */
     @get:Rule
     val compose = createComposeRule()
 
@@ -92,7 +95,14 @@ class VoucherScreenRobolectricTest {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale.value)
             ) {
                 TowerTheme {
-                    VoucherScreen(viewModel = vm, modifier = Modifier.fillMaxSize())
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        VoucherContent(
+                            state = vm.state,
+                            onCodeChange = vm::updateCode,
+                            onRedeem = vm::redeem,
+                            onRedeemAnother = vm::redeemAnother
+                        )
+                    }
                 }
             }
         }
