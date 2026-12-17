@@ -24,6 +24,9 @@ jobs:
       unit-test-command: >-
         ./gradlew testDebugUnitTest --no-daemon
       instrumented-test-command: bash .github/scripts/instrumented-tests.sh
+      # Pin an available default/x86_64 image independently of compileSdk/targetSdk.
+      # The shared API 37 default requests the nonexistent platforms;android-37 package.
+      instrumented-test-api-level: 36
       instrumented-test-artifact-name: tower-instrumented-tests
       instrumented-test-artifact-path: |
         build/instrumented-test-screenshots
