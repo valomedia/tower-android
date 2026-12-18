@@ -25,12 +25,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasProgressBarRangeInfo
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -43,6 +45,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,10 +65,16 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
+import media.valo.tower_android.FakeTowerDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingDataSource
 import media.valo.tower_android.data.remote.billing.BillingRepository
+import media.valo.tower_android.data.remote.tower.TowerDataSource
+import media.valo.tower_android.data.remote.tower.TowerRepository
+import media.valo.tower_android.model.RedeemedVoucher
+import media.valo.tower_android.model.dummyRedeemedVoucher
+import media.valo.tower_android.ui.routes.vouchers.VoucherViewModel
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
@@ -153,6 +162,10 @@ class PricingScreenRobolectricTest {
         appScope.cancel()
     }
 
+    private fun pricingScroller() = composeTestRule.onNode(
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    )
+
     /**
      * Show the pricing screen against a store in a given state.
      *
@@ -165,6 +178,8 @@ class PricingScreenRobolectricTest {
         isTrialJustStarted: Boolean = false,
         billing: BillingDataSource = FakeBillingDataSource(offers),
         settings: SettingsRepository = settingsRepository,
+        tower: TowerDataSource = FakeTowerDataSource(),
+        fontScale: Float = 1f,
         onContinue: () -> Unit = {}
     ): PricingViewModel {
         val viewModel = PricingViewModel(
@@ -173,15 +188,21 @@ class PricingScreenRobolectricTest {
             appScope = appScope
         )
         viewModelStore.put("pricing", viewModel)
+        val voucherViewModel = VoucherViewModel(TowerRepository(tower))
+        viewModelStore.put("voucher", voucherViewModel)
         composeTestRule.setContent {
             if (visible) {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                CompositionLocalProvider(
+                    LocalLifecycleOwner provides lifecycleOwner,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale)
+                ) {
                     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
                         PricingScreen(
                             isTrialJustStarted = isTrialJustStarted,
                             snackbarHostState = snackbarHostState,
                             modifier = Modifier.padding(padding).fillMaxSize(),
                             viewModel = viewModel,
+                            voucherViewModel = voucherViewModel,
                             onContinue = onContinue
                         )
                     }
@@ -190,6 +211,54 @@ class PricingScreenRobolectricTest {
         }
         composeTestRule.waitForIdle()
         return viewModel
+    }
+
+    /** The voucher uses the pricing scroller and remains independent of billing and refresh. */
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land")
+    fun `redeems at bottom of subscription with large text while billing is unavailable`() {
+        val codes = mutableListOf<String>()
+        val pending = CompletableDeferred<RedeemedVoucher>()
+        val tower = object : TowerDataSource by FakeTowerDataSource() {
+            override suspend fun redeemVoucher(code: String): RedeemedVoucher {
+                codes += code
+                return pending.await()
+            }
+        }
+        val vm = showPricing(null, tower = tower, fontScale = 2f)
+        composeTestRule.runOnIdle { snackbarHostState.currentSnackbarData?.dismiss() }
+        val guarantee = composeTestRule.onNodeWithText("Erfolgsgarantie:", substring = true)
+        val voucher = composeTestRule.onNodeWithText("Gutschein einlösen")
+        assertTrue(voucher.fetchSemanticsNode().positionInRoot.y >
+            guarantee.fetchSemanticsNode().positionInRoot.y)
+        composeTestRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        ).assertCountEquals(1)
+        voucher.performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Gutscheincode").performScrollTo()
+            .performTextInput("abcd-2345")
+        composeTestRule.onNodeWithText("Einlösen").performScrollTo().assertIsEnabled().performClick()
+        composeTestRule.onNodeWithText("Gutschein wird eingelöst …")
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            vm.refresh()
+            assertEquals(listOf("ABCD-2345"), codes)
+            pending.complete(dummyRedeemedVoucher)
+        }
+        composeTestRule.onNodeWithText("Gutschein erfolgreich eingelöst.")
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(dummyRedeemedVoucher.name)
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Guthaben: ${dummyRedeemedVoucher.minutes} Minuten")
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Gültig bis:", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.runOnIdle { vm.refresh() }
+        composeTestRule.runOnIdle { snackbarHostState.currentSnackbarData?.dismiss() }
+        composeTestRule.onNodeWithText("Weiteren Gutschein einlösen")
+            .performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Einlösen").performScrollTo().assertIsNotEnabled()
+        assertEquals(listOf("ABCD-2345"), codes)
     }
 
     @Test
@@ -515,7 +584,7 @@ class PricingScreenRobolectricTest {
         }
         composeTestRule.onNodeWithText("Erneut laden / Käufe wiederherstellen").assertDoesNotExist()
         composeTestRule.onNodeWithText("Unsere Abos").performScrollTo()
-        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        pricingScroller().performTouchInput { swipeDown() }
 
         assertAllPurchasesEnabled()
         composeTestRule.onNodeWithText("Keine Verbindung", substring = true).assertDoesNotExist()
@@ -536,7 +605,7 @@ class PricingScreenRobolectricTest {
         }
         val vm = showPricing(offers, billing = billing)
         composeTestRule.runOnIdle { ready = CompletableDeferred() }
-        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        pricingScroller().performTouchInput { swipeDown() }
         composeTestRule.runOnIdle {
             assertTrue(vm.isLoading)
             assertEquals(2, refreshes)
@@ -545,7 +614,7 @@ class PricingScreenRobolectricTest {
             .assertIsDisplayed()
         composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
             .assertDoesNotExist()
-        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        pricingScroller().performTouchInput { swipeDown() }
         composeTestRule.runOnIdle {
             assertEquals(2, refreshes)
             fake.refreshError = "Keine Verbindung"

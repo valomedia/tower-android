@@ -29,6 +29,7 @@ import media.valo.tower_android.model.IndexResponse
 import media.valo.tower_android.model.dummyAwaitAssistanceResponse
 import media.valo.tower_android.model.dummyIndexResponse
 import media.valo.tower_android.model.dummyRegisterUserResponse
+import media.valo.tower_android.model.dummyRedeemedVoucher
 import media.valo.tower_android.model.dummyRequestAssistanceResponse
 import java.io.IOException
 
@@ -56,5 +57,7 @@ class FakeTowerDataSource(
     override suspend fun awaitAssistance() = awaitAssistanceResponse
 
     override suspend fun cancelAssistance() = Unit
+
+    override suspend fun redeemVoucher(code: String) = dummyRedeemedVoucher
 
 }

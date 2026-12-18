@@ -21,6 +21,7 @@ package media.valo.tower_android.data.remote.tower
 import media.valo.tower_android.model.AwaitAssistanceResponse
 import media.valo.tower_android.model.IndexResponse
 import media.valo.tower_android.model.RegisterUserResponse
+import media.valo.tower_android.model.RedeemedVoucher
 import media.valo.tower_android.model.RequestAssistanceResponse
 
 //
@@ -81,5 +82,13 @@ interface TowerDataSource {
      * assistant needs to respond anymore.
      */
     suspend fun cancelAssistance()
+
+    /**
+     * Redeem a canonical voucher code for this installation's registered user.
+     * Returns the server's receipt; known rejections throw [VoucherRedemptionException].
+     * A transport or decoding failure may follow a successful redemption,
+     * so callers must not automatically retry this non-idempotent operation.
+     */
+    suspend fun redeemVoucher(code: String): RedeemedVoucher
 
 }

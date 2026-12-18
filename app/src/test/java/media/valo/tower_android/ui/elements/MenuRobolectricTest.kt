@@ -20,11 +20,22 @@ package media.valo.tower_android.ui.elements
 
 import android.app.Application
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DismissibleNavigationDrawer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.lifecycle.ViewModelStore
 import androidx.compose.material3.DrawerState
@@ -36,15 +47,22 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -52,12 +70,15 @@ import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeCredentialDataSource
 import media.valo.tower_android.FakeProfileDataSource
 import media.valo.tower_android.FakeSettingsDataSource
+import media.valo.tower_android.FakeTowerDataSource
 import media.valo.tower_android.data.local.preferences.PreferencesManager
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.remote.billing.BillingRepository
+import media.valo.tower_android.data.remote.billing.BillingDataSource
+import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
@@ -65,8 +86,11 @@ import media.valo.tower_android.ui.routes.closed.ClosedScreen
 import media.valo.tower_android.ui.screens.closed.ClosedScreenViewModel
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
+import media.valo.tower_android.ui.routes.pricing.PricingViewModel
+import media.valo.tower_android.ui.routes.vouchers.VoucherViewModel
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -102,21 +126,25 @@ class MenuRobolectricTest {
     private lateinit var drawerState: DrawerState
     private lateinit var navController: NavHostController
     private val viewModelStore = ViewModelStore()
+    private val appScope = CoroutineScope(Dispatchers.Unconfined)
 
     @After
     fun tearDown() {
         viewModelStore.clear()
+        appScope.cancel()
     }
 
     /**
-     * Show the app bar and drawer with real closed-screen content and a minimal navigation graph.
+     * Show the app bar and drawer with real closed and pricing screens in a minimal graph.
      * [start] and [initialDrawer] support opening the menu from a foreground destination.
      */
     @OptIn(ExperimentalMaterial3Api::class)
     private fun showMenu(
         settings: SettingsRepository = settingsRepository,
         start: Any = HomeScreen,
-        initialDrawer: DrawerValue = DrawerValue.Open
+        initialDrawer: DrawerValue = DrawerValue.Open,
+        fontScale: Float = 1f,
+        billingSource: BillingDataSource = billing
     ) {
         val profileRepository = ProfileRepository(FakeProfileDataSource())
         val viewModel = MenuViewModel(
@@ -125,7 +153,7 @@ class MenuRobolectricTest {
                 credentialRepository = CredentialRepository(FakeCredentialDataSource()),
                 profileRepository = profileRepository
             ),
-            billingRepository = BillingRepository(billing)
+            billingRepository = BillingRepository(billingSource)
         )
         val closedViewModel = ClosedScreenViewModel(profileRepository)
         viewModelStore.put("menu", viewModel)
@@ -133,8 +161,11 @@ class MenuRobolectricTest {
         composeTestRule.setContent {
             navController = rememberNavController()
             drawerState = rememberDrawerState(initialValue = initialDrawer)
-            val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+            val snackbarHostState = remember { SnackbarHostState() }
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale)
+            ) {
                 DismissibleNavigationDrawer(
                     drawerState = drawerState,
                     gesturesEnabled = false,
@@ -146,20 +177,36 @@ class MenuRobolectricTest {
                         )
                     }
                 ) {
-                    Scaffold(topBar = {
-                        AppBar(
-                            scrollBehavior = scrollBehavior,
-                            drawerState = drawerState,
-                            navController = navController
-                        )
-                    }) { padding ->
+                    Scaffold(
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        topBar = {
+                            AppBar(drawerState = drawerState, navController = navController)
+                        }
+                    ) { padding ->
                         NavHost(
                             navController = navController,
                             startDestination = start,
                             modifier = Modifier.padding(padding)
                         ) {
                             composable<HomeScreen> { }
-                            composable<PricingScreen> { }
+                            composable<PricingScreen> { entry ->
+                                val pricing = remember {
+                                    PricingViewModel(BillingRepository(billingSource), settings, appScope)
+                                        .also { viewModelStore.put("pricing", it) }
+                                }
+                                val voucher = remember {
+                                    VoucherViewModel(TowerRepository(FakeTowerDataSource()))
+                                        .also { viewModelStore.put("voucher", it) }
+                                }
+                                PricingScreen(
+                                    isTrialJustStarted = entry.toRoute<PricingScreen>().isTrialJustStarted,
+                                    snackbarHostState = snackbarHostState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    viewModel = pricing,
+                                    voucherViewModel = voucher,
+                                    onContinue = { navController.popBackStack() }
+                                )
+                            }
                             composable<ClosedScreen> { entry ->
                                 ClosedScreen(
                                     navController = navController,
@@ -191,6 +238,101 @@ class MenuRobolectricTest {
         composeTestRule.onNodeWithContentDescription("Menü").assertIsDisplayed()
         composeTestRule.onNodeWithText("Weiter").assertIsDisplayed()
         composeTestRule.onNodeWithText("Termin vereinbaren").assertIsDisplayed()
+    }
+
+    /** Subscription entry stays available without Play billing and replaces the voucher route. */
+    @Test
+    fun `subscription opens independently of billing without a separate voucher entry`() {
+        billing.setState(BillingState(isReady = false, error = "Offline"))
+        showMenu()
+
+        composeTestRule.onNodeWithText("Gutschein einlösen").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Abo").assertIsDisplayed().performClick()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<PricingScreen>() == true)
+            assertTrue(drawerState.isClosed)
+            navController.popBackStack()
+            assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
+            assertEquals(1, billing.refreshCount)
+        }
+    }
+
+    /** The entire drawer scrolls so its last destination remains reachable with large text. */
+    @Test
+    @Config(qualifiers = "w640dp-h240dp-land")
+    fun `short landscape drawer scrolls to subscription and back returns home`() {
+        showMenu(fontScale = 2f)
+
+        val profile = composeTestRule.onNodeWithText("Theo Test").assertIsDisplayed()
+        val initialProfileTop = profile.fetchSemanticsNode().positionInRoot.y
+        composeTestRule.onNodeWithText("Abo")
+            .performScrollTo().assertIsDisplayed()
+        assertTrue(profile.fetchSemanticsNode().positionInRoot.y < initialProfileTop)
+        composeTestRule.onNodeWithText("Abo").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<PricingScreen>() == true)
+            assertTrue(drawerState.isClosed)
+            assertTrue(navController.popBackStack())
+            assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
+        }
+    }
+
+    /** Content gestures and refresh must never hide the only drawer-opening control. */
+    @Test
+    fun `app bar stays fixed after scrolling and during successful and failed refresh`() {
+        var ready = CompletableDeferred(Unit)
+        var refreshes = 0
+        val source = object : BillingDataSource by billing {
+            override suspend fun refreshPurchases() {
+                refreshes++
+                ready.await()
+                billing.refreshPurchases()
+            }
+        }
+        showMenu(billingSource = source)
+        composeTestRule.onNodeWithText("Abo").performClick()
+        val menu = composeTestRule.onNodeWithContentDescription("Menü").assertIsDisplayed()
+        val initialBounds = menu.fetchSemanticsNode().boundsInRoot
+        val scroller = composeTestRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+                hasAnyDescendant(hasText("Unsere Abos"))
+        )
+        scroller.performTouchInput { swipeUp() }
+        composeTestRule.onNodeWithText("Unsere Abos").assertIsNotDisplayed()
+        assertEquals(initialBounds, menu.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        composeTestRule.onNodeWithContentDescription("Mehr").assertIsDisplayed()
+        menu.performClick()
+        composeTestRule.onNodeWithText("Startseite").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
+            assertTrue(drawerState.isClosed)
+        }
+
+        // Returning to pricing still allows pull-to-refresh without moving the app bar.
+        menu.performClick()
+        composeTestRule.onNodeWithText("Abo").performClick()
+        for (error in listOf(null, "Keine Verbindung")) {
+            composeTestRule.onNodeWithText("Unsere Abos").performScrollTo()
+            val before = refreshes
+            composeTestRule.runOnIdle {
+                ready = CompletableDeferred()
+                billing.refreshError = error
+            }
+            scroller.performTouchInput { swipeDown() }
+            composeTestRule.runOnIdle { assertEquals(before + 1, refreshes) }
+            assertEquals(initialBounds, menu.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+            menu.performClick()
+            composeTestRule.runOnIdle { assertTrue(drawerState.isOpen) }
+            composeTestRule.runOnIdle { runBlocking { drawerState.snapTo(DrawerValue.Closed) } }
+            composeTestRule.runOnIdle { ready.complete(Unit) }
+            assertEquals(initialBounds, menu.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        }
+        composeTestRule.onNodeWithText("Keine Verbindung").assertIsDisplayed()
+        menu.performClick()
+        composeTestRule.onNodeWithText("Startseite").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<HomeScreen>() == true)
+        }
     }
 
     @Test
