@@ -43,6 +43,18 @@ data class ReleaseNotes(
  */
 val releaseNotes: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "1.7.0",
+        changes = """
+            Gutscheine kannst du jetzt direkt in der App einlösen:
+            Unter „Abo“ gibst du den Code ein.
+            Außerdem haben wir wie bei jedem Update kleine Fehler behoben
+            und die App etwas schneller gemacht.
+            Fragen dazu?
+            Schreib uns an
+            <u><a href="mailto:info@tower-assist.de">info@tower-assist.de</a></u>.
+            """
+    ),
+    ReleaseNotes(
         version = "1.6.0",
         changes = """
             Ab sofort kannst du dein Minutenpaket direkt in der App auswählen und kaufen.
