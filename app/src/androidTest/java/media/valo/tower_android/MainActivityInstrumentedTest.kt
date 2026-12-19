@@ -7,6 +7,7 @@
 package media.valo.tower_android
 
 import android.Manifest
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -25,6 +26,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import io.ktor.http.HttpStatusCode
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
@@ -45,8 +47,11 @@ class MainActivityInstrumentedTest {
     val hilt = HiltAndroidRule(this)
 
     /** Attach Compose assertions without launching an activity before fixtures are ready. */
+    @OptIn(ExperimentalTestApi::class)
     @get:Rule(order = 1)
-    val compose = createEmptyComposeRule()
+    // Queue IO resumptions for the Compose clock to drain on the UI thread.
+    // The default unconfined dispatcher can resume navigation on a DataStore worker.
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     /** Keep runtime permission dialogs out of app navigation and review screenshots. */
     @get:Rule(order = 2)
