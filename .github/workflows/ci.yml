@@ -23,3 +23,57 @@ jobs:
       lint-command: ./gradlew lintDebug --no-daemon
       unit-test-command: >-
         ./gradlew testDebugUnitTest --no-daemon
+
+  # The shared workflow accepts only numeric API levels, losing the .0 in 37.0.
+  # Keep instrumentation local so sdkmanager receives the published package name.
+  instrumented-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: tower-instrumented-tests-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Generate Gradle wrapper
+        run: gradle :wrapper --no-daemon
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Instrumented tests on target API
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Match targetSdk in app/build.gradle.kts; retain the package's .0 suffix.
+          api-level: '37.0'
+          target: default
+          arch: x86_64
+          script: |
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+            bash .github/scripts/instrumented-tests.sh
+
+      - name: Upload instrumented test artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tower-instrumented-tests
+          path: |
+            build/instrumented-test-screenshots
+            app/build/reports/androidTests/connected
+            app/build/outputs/androidTest-results/connected
+          if-no-files-found: warn
