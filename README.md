@@ -39,8 +39,10 @@ the first command to get the correct version.
 
 ## Instrumented tests and review screenshots
 
-Start one disposable Android emulator running API 33 or newer,
-then run the same command used by CI:
+Start one disposable Android emulator matching the app's target SDK (API 37).
+CI uses `system-images;android-37.0;default;x86_64`;
+SDK package names require the `.0` suffix even though `targetSdk` is `37`.
+Run the same command used by CI:
 
 ```shell
 bash .github/scripts/instrumented-tests.sh
