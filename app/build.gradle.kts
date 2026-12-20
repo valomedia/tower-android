@@ -22,7 +22,6 @@
 //
 
 import com.android.build.gradle.internal.tasks.factory.dependsOn
-import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
     alias(libs.plugins.android.application)
@@ -84,13 +83,6 @@ android {
     project.tasks.preBuild.dependsOn(":wrapper")
 }
 
-tasks.withType<Test>().configureEach {
-    // Robolectric downloads Android runtime jars separately from Gradle's repositories.
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-    // Include the failing URL and HTTP cause if a runtime download fails on CI.
-    testLogging.exceptionFormat = TestExceptionFormat.FULL
-}
-
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -135,7 +127,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.dagger.hilt.android.testing)
     androidTestImplementation(libs.ktor.client.mock)
-    androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)

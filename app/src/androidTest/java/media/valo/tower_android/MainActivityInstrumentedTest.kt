@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -26,7 +25,6 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import io.ktor.http.HttpStatusCode
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
@@ -49,9 +47,7 @@ class MainActivityInstrumentedTest {
     /** Attach Compose assertions without launching an activity before fixtures are ready. */
     @OptIn(ExperimentalTestApi::class)
     @get:Rule(order = 1)
-    // Queue IO resumptions for the Compose clock to drain on the UI thread.
-    // The default unconfined dispatcher can resume navigation on a DataStore worker.
-    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
+    val compose = createEmptyComposeRule()
 
     /** Keep runtime permission dialogs out of app navigation and review screenshots. */
     @get:Rule(order = 2)
@@ -106,7 +102,6 @@ class MainActivityInstrumentedTest {
         enter("Vorname", "Theo")
         enter("Nachname", "Test")
         enter("Email", "theo@example.invalid")
-        closeSoftKeyboard()
         compose.onNodeWithText("Anmelden").performScrollTo().assertIsDisplayed()
         compose.saveScreenshot("signup-completed-form")
         compose.onNodeWithText("Anmelden").performClick()
