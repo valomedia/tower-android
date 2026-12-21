@@ -23,7 +23,7 @@ jobs:
       lint-command: ./gradlew lintDebug --no-daemon
       unit-test-command: >-
         ./gradlew testDebugUnitTest --no-daemon
-      instrumented-test-api-level: 37.0
+      instrumented-test-api-level: 37
       instrumented-test-command: bash .github/scripts/instrumented-tests.sh
       instrumented-test-artifact-name: tower-instrumented-tests
       instrumented-test-artifact-path: |
