@@ -14,7 +14,6 @@ jobs:
     uses: valomedia/github-workflows/.github/workflows/android-ci.yml@c36054bc7803d573e69f4b97ba53d25ef4f66970 # v2.0.0
     with:
       runs-on: ubuntu-latest
-      java-version: '25'
       # Only the wrapper properties are tracked.
       # Keep :wrapper qualified to avoid configuring :app during bootstrap.
       gradle-wrapper-command: gradle :wrapper --no-daemon
