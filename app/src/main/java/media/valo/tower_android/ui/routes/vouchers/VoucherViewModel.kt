@@ -26,13 +26,18 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import media.valo.tower_android.R
 import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.data.remote.tower.VoucherRedemptionException
 import media.valo.tower_android.model.RedeemedVoucher
+import media.valo.tower_android.utils.UiText
 import java.util.Locale
 import javax.inject.Inject
 
 private val voucherCodePattern = Regex("[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}")
+
+/** A well-formed code shown as the example of the expected format. */
+internal const val VOUCHER_CODE_EXAMPLE = "ABCD-2345"
 
 /**
  * Presentation of one redemption attempt, not an active-voucher list.
@@ -40,13 +45,14 @@ private val voucherCodePattern = Regex("[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}")
  * @property code Entered code, retained on errors and normalized on submission.
  * @property isSubmitting Whether a request is in flight, disabling edits and duplicate submissions.
  * @property receipt Server-confirmed success, retained until explicitly reset.
- * @property error User-facing validation, rejection, or unconfirmed-outcome explanation.
+ * @property error User-facing validation, rejection, or unconfirmed-outcome explanation,
+ * resolved when it is presented.
  */
 data class VoucherUiState(
     val code: String = "",
     val isSubmitting: Boolean = false,
     val receipt: RedeemedVoucher? = null,
-    val error: String? = null
+    val error: UiText? = null
 )
 
 /**
@@ -77,7 +83,9 @@ class VoucherViewModel @Inject constructor(
         if (state.isSubmitting || state.receipt != null) return
         val code = state.code.trim().uppercase(Locale.ROOT)
         if (!voucherCodePattern.matches(code)) {
-            state = state.copy(error = "Bitte gib einen Gutscheincode im Format ABCD-2345 ein.")
+            state = state.copy(
+                error = UiText.string(R.string.voucher_error_format, VOUCHER_CODE_EXAMPLE)
+            )
             return
         }
         state = state.copy(code = code, isSubmitting = true, error = null)
@@ -88,19 +96,17 @@ class VoucherViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: VoucherRedemptionException) {
-                state = state.copy(error = when (error.reason) {
+                state = state.copy(error = UiText.string(when (error.reason) {
                     VoucherRedemptionException.Reason.MISSING_USER ->
-                        "Bitte starte die App neu, um deine Registrierung abzuschließen."
+                        R.string.voucher_error_missing_user
                     VoucherRedemptionException.Reason.INVALID_REQUEST ->
-                        "Die Einlösung wurde abgelehnt. Bitte prüfe den Gutscheincode."
+                        R.string.voucher_error_invalid_request
                     VoucherRedemptionException.Reason.NOT_REDEEMABLE ->
-                        "Dieser Gutschein ist unbekannt, abgelaufen oder wurde bereits eingelöst."
-                })
+                        R.string.voucher_error_not_redeemable
+                }))
             } catch (_: Exception) {
                 // A lost response does not prove redemption failed; never replay automatically.
-                state = state.copy(error = "Die Einlösung konnte nicht bestätigt werden. " +
-                    "Der Gutschein könnte bereits eingelöst sein. " +
-                    "Bitte wende dich bei Unklarheiten an uns.")
+                state = state.copy(error = UiText.string(R.string.voucher_error_unconfirmed))
             } finally {
                 state = state.copy(isSubmitting = false)
             }

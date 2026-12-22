@@ -37,11 +37,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 import media.valo.tower_android.ui.elements.AppBarPreview
 import media.valo.tower_android.ui.elements.Logo
 import media.valo.tower_android.ui.routes.call.CallScreen
@@ -75,8 +77,8 @@ fun HomeScreen(
             onClick = {
                 navController.navigate(route = CallScreen) { popUpTo(navController.graph.id) }
             },
-            icon = { Icon(Icons.Filled.Call, "Jetzt anrufen") },
-            text = { Text(text = "Jetzt anrufen") },
+            icon = { Icon(Icons.Filled.Call, stringResource(R.string.home_call_now)) },
+            text = { Text(text = stringResource(R.string.home_call_now)) },
             modifier = Modifier.padding(16.dp)
         )
     }

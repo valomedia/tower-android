@@ -34,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -42,8 +44,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import media.valo.tower_android.R
 import media.valo.tower_android.model.dummyRedeemedVoucher
 import media.valo.tower_android.ui.theme.TowerTheme
+import media.valo.tower_android.utils.asString
 import java.util.Date
 
 /**
@@ -71,7 +75,7 @@ internal fun VoucherContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            "Gutschein einlösen",
+            stringResource(R.string.voucher_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.semantics { heading() }
         )
@@ -87,20 +91,27 @@ internal fun VoucherContent(
                     liveRegion = LiveRegionMode.Polite
                 }
             ) {
-                Text("Gutschein erfolgreich eingelöst.")
+                Text(stringResource(R.string.voucher_redeemed))
                 Text(receipt.name, style = MaterialTheme.typography.titleMedium)
-                Text("Guthaben: ${receipt.minutes} Minuten")
-                Text("Gültig bis: $date, $time")
+                Text(
+                    pluralStringResource(
+                        R.plurals.voucher_balance,
+                        // Plural rules only need to tell one from many, so saturating is safe.
+                        receipt.minutes.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+                        receipt.minutes
+                    )
+                )
+                Text(stringResource(R.string.voucher_valid_until, date, time))
             }
             Button(onClick = onRedeemAnother) {
-                Text("Weiteren Gutschein einlösen")
+                Text(stringResource(R.string.voucher_redeem_another))
             }
         } else {
             OutlinedTextField(
                 value = state.code,
                 onValueChange = onCodeChange,
-                label = { Text("Gutscheincode") },
-                placeholder = { Text("ABCD-2345") },
+                label = { Text(stringResource(R.string.voucher_code_label)) },
+                placeholder = { Text(VOUCHER_CODE_EXAMPLE) },
                 singleLine = true,
                 enabled = !state.isSubmitting,
                 keyboardOptions = KeyboardOptions(
@@ -115,7 +126,7 @@ internal fun VoucherContent(
             )
             state.error?.let { error ->
                 Text(
-                    error,
+                    error.asString(),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
@@ -123,7 +134,7 @@ internal fun VoucherContent(
             if (state.isSubmitting) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
-                    "Gutschein wird eingelöst …",
+                    stringResource(R.string.voucher_submitting),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
@@ -131,7 +142,7 @@ internal fun VoucherContent(
                 onClick = submit,
                 enabled = !state.isSubmitting && state.code.isNotBlank()
             ) {
-                Text("Einlösen")
+                Text(stringResource(R.string.voucher_redeem))
             }
         }
     }

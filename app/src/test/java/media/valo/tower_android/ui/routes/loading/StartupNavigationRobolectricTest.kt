@@ -26,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import media.valo.tower_android.GERMAN
 import media.valo.tower_android.ui.routes.closed.ClosedScreen
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.login.LoginScreen
@@ -53,7 +54,7 @@ import org.robolectric.annotation.Config
  * so that no screen's dependencies have to be stood up to check where back leads.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(application = Application::class, qualifiers = GERMAN)
 class StartupNavigationRobolectricTest {
 
     @get:Rule

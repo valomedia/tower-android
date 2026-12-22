@@ -71,6 +71,8 @@ import media.valo.tower_android.FakeCredentialDataSource
 import media.valo.tower_android.FakeProfileDataSource
 import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.FakeTowerDataSource
+import media.valo.tower_android.GERMAN
+import media.valo.tower_android.TestMessages
 import media.valo.tower_android.data.local.preferences.PreferencesManager
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
@@ -82,6 +84,7 @@ import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
+import media.valo.tower_android.text
 import media.valo.tower_android.ui.routes.closed.ClosedScreen
 import media.valo.tower_android.ui.screens.closed.ClosedScreenViewModel
 import media.valo.tower_android.ui.routes.home.HomeScreen
@@ -109,7 +112,7 @@ import kotlin.time.Duration.Companion.days
  * Tests for what the menu says about the user's subscription, and where it leads.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(application = Application::class, qualifiers = GERMAN)
 class MenuRobolectricTest {
 
     @get:Rule
@@ -243,7 +246,7 @@ class MenuRobolectricTest {
     /** Subscription entry stays available without Play billing and replaces the voucher route. */
     @Test
     fun `subscription opens independently of billing without a separate voucher entry`() {
-        billing.setState(BillingState(isReady = false, error = "Offline"))
+        billing.setState(BillingState(isReady = false, error = TestMessages.offline))
         showMenu()
 
         composeTestRule.onNodeWithText("Gutschein einlösen").assertDoesNotExist()
@@ -259,7 +262,7 @@ class MenuRobolectricTest {
 
     /** The entire drawer scrolls so its last destination remains reachable with large text. */
     @Test
-    @Config(qualifiers = "w640dp-h240dp-land")
+    @Config(qualifiers = "$GERMAN-w640dp-h240dp-land")
     fun `short landscape drawer scrolls to subscription and back returns home`() {
         showMenu(fontScale = 2f)
 
@@ -311,7 +314,7 @@ class MenuRobolectricTest {
         // Returning to pricing still allows pull-to-refresh without moving the app bar.
         menu.performClick()
         composeTestRule.onNodeWithText("Abo").performClick()
-        for (error in listOf(null, "Keine Verbindung")) {
+        for (error in listOf(null, TestMessages.offline)) {
             composeTestRule.onNodeWithText("Unsere Abos").performScrollTo()
             val before = refreshes
             composeTestRule.runOnIdle {
@@ -327,7 +330,7 @@ class MenuRobolectricTest {
             composeTestRule.runOnIdle { ready.complete(Unit) }
             assertEquals(initialBounds, menu.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         }
-        composeTestRule.onNodeWithText("Keine Verbindung").assertIsDisplayed()
+        composeTestRule.onNodeWithText(TestMessages.offline.text()).assertIsDisplayed()
         menu.performClick()
         composeTestRule.onNodeWithText("Startseite").performClick()
         composeTestRule.runOnIdle {
@@ -390,7 +393,7 @@ class MenuRobolectricTest {
         showMenu()
 
         composeTestRule.runOnIdle {
-            billing.setState(BillingState(ownedTier = SubscriptionTier.BASIC, error = "Offline"))
+            billing.setState(BillingState(ownedTier = SubscriptionTier.BASIC, error = TestMessages.offline))
         }
         composeTestRule.onNodeWithText("Basic").assertIsDisplayed()
         composeTestRule.onNodeWithText("Testphase", substring = true).assertDoesNotExist()
@@ -405,7 +408,7 @@ class MenuRobolectricTest {
         composeTestRule.onNodeWithText("Abo aktiv").assertIsDisplayed()
         composeTestRule.onNodeWithText("Testphase", substring = true).assertDoesNotExist()
         composeTestRule.runOnIdle {
-            billing.setState(billing.state.value.copy(isReady = false, error = "Offline"))
+            billing.setState(billing.state.value.copy(isReady = false, error = TestMessages.offline))
         }
         composeTestRule.onNodeWithText("Abo aktiv").assertIsDisplayed()
         composeTestRule.onNodeWithText("Kostenlos").assertDoesNotExist()

@@ -27,9 +27,11 @@ import android.app.Activity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import media.valo.tower_android.R
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
+import media.valo.tower_android.utils.UiText
 
 /**
  * Preview store with a ready, empty inventory and a fixed-price offer for every tier.
@@ -43,7 +45,7 @@ class DummyBillingDataSource : BillingDataSource {
     override suspend fun refreshPurchases() = Unit
 
     override suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier) {
-        mutableState.update { it.copy(error = "Käufe sind in der Vorschau nicht verfügbar.") }
+        mutableState.update { it.copy(error = UiText.string(R.string.billing_error_preview_unavailable)) }
     }
 
     override fun clearError() {

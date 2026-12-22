@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 import media.valo.tower_android.data.local.preferences.profile.DummyProfileDataSource
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.model.Gender
@@ -116,7 +118,7 @@ fun ProfileScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Benutzerprofil",
+            stringResource(R.string.profile_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
@@ -124,7 +126,7 @@ fun ProfileScreen(
             OutlinedTextField(
                 value = firstName,
                 onValueChange = { firstName = it },
-                label = { Text("Vorname") },
+                label = { Text(stringResource(R.string.field_first_name)) },
                 singleLine = true,
                 enabled = !isLoading,
                 modifier = Modifier
@@ -135,7 +137,7 @@ fun ProfileScreen(
             OutlinedTextField(
                 value = lastName,
                 onValueChange = { lastName = it },
-                label = { Text("Nachname") },
+                label = { Text(stringResource(R.string.field_last_name)) },
                 singleLine = true,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
@@ -144,21 +146,22 @@ fun ProfileScreen(
         EnumPicker(
             value = gender,
             onValueChange = { gender = it },
-            label = { Text("Geschlecht") },
+            optionLabel = { stringResource(it.labelRes) },
+            label = { Text(stringResource(R.string.field_gender)) },
             enabled = !isLoading,
             modifier = Modifier.padding(8.dp).fillMaxWidth(),
         )
         DatePickerField(
             value = birthdate?.toJavaLocalDate(),
             onValueChange = { birthdate = it?.toKotlinLocalDate() },
-            label = { Text("Geburtsdatum") },
+            label = { Text(stringResource(R.string.field_birthdate)) },
             enabled = !isLoading,
             modifier = Modifier.padding(8.dp).fillMaxWidth()
         )
         OutlinedTextField(
             value = phone,
             onValueChange = { phone = it },
-            label = { Text("Telefon") },
+            label = { Text(stringResource(R.string.field_phone)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             singleLine = true,
             enabled = !isLoading,
@@ -167,7 +170,7 @@ fun ProfileScreen(
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("Email") },
+            label = { Text(stringResource(R.string.field_email)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.padding(8.dp).fillMaxWidth()
         )

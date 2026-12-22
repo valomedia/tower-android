@@ -32,9 +32,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import media.valo.tower_android.R
 
 //
 //  RequirePermissions.kt
@@ -76,8 +78,8 @@ fun RequirePermissions(
             Text(rationale, color = if (permissionStates.shouldShowRationale) Color.Red else Color.Unspecified)
             ExtendedFloatingActionButton(
                 onClick = { permissionStates.launchMultiplePermissionRequest() },
-                icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Weiter")},
-                text = { Text("Weiter") },
+                icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.action_continue))},
+                text = { Text(stringResource(R.string.action_continue)) },
                 modifier = Modifier.padding(16.dp)
             )
         }

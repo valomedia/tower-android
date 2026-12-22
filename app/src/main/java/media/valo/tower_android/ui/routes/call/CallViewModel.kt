@@ -79,6 +79,7 @@ import media.valo.tower_android.model.AssistanceSessionStatus
 import media.valo.tower_android.model.DataMessage
 import media.valo.tower_android.model.Message
 import media.valo.tower_android.utils.AppScope
+import media.valo.tower_android.utils.UiText
 import media.valo.tower_android.utils.sendMessage
 import javax.inject.Inject
 import kotlin.time.Duration
@@ -190,10 +191,11 @@ class CallViewModel @Inject constructor(
         get() = sessionStatus.state
 
     /**
-     * The user-facing status message for the current assistance session.
+     * The user-facing status message for the current assistance session,
+     * resolved when it is presented.
      */
-    val sessionStatusMessage: String
-        get() = sessionStatus.displayString
+    val sessionStatusMessage: UiText
+        get() = sessionStatus.displayText
 
     /**
      * Whether the assistant has requested the user's location.

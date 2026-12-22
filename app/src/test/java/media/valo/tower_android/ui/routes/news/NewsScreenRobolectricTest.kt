@@ -25,6 +25,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import media.valo.tower_android.GERMAN
+import media.valo.tower_android.R
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,23 +39,10 @@ import org.robolectric.annotation.Config
 //
 
 /**
- * Release notes spanning enough versions and text to need scrolling.
- */
-private val manyReleaseNotes = listOf(
-    ReleaseNotes(version = "3.0.0", changes = "Die neueste Änderung."),
-    ReleaseNotes(version = "2.0.0", changes = "Die mittlere Änderung."),
-    ReleaseNotes(
-        version = "1.0.0",
-        changes = List(40) { "Ein alter Satz über eine alte Änderung." }.joinToString(" ")
-                + " Die älteste Änderung."
-    )
-)
-
-/**
  * Tests for what the news screen puts on the screen.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(application = Application::class, qualifiers = GERMAN)
 class NewsScreenRobolectricTest {
 
     @get:Rule
@@ -64,7 +53,7 @@ class NewsScreenRobolectricTest {
      *
      * @param notes The release notes to show.
      */
-    private fun showNews(notes: List<ReleaseNotes>) {
+    private fun showNews(notes: List<ReleaseNotes> = releaseNotes) {
         composeTestRule.setContent {
             NewsScreen(notes = notes, modifier = Modifier.fillMaxSize())
         }
@@ -73,28 +62,31 @@ class NewsScreenRobolectricTest {
 
     @Test
     fun `shows every version in the changelog and not just the newest`() {
-        showNews(manyReleaseNotes)
+        showNews()
 
-        for (notes in manyReleaseNotes) {
+        for (notes in releaseNotes) {
             composeTestRule.onNodeWithText(notes.version).performScrollTo().assertIsDisplayed()
         }
     }
 
     @Test
     fun `scrolls down to the notes of the oldest version`() {
-        showNews(manyReleaseNotes)
+        showNews()
 
         composeTestRule
-            .onNodeWithText("Die älteste Änderung.", substring = true)
+            .onNodeWithText("Die erste Version von TOWER Fernassistenz.", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
     }
 
     @Test
     fun `renders the markup in the notes rather than showing it`() {
-        showNews(listOf(ReleaseNotes(version = "1.0.0", changes = "<b>Wichtig</b>: Ein Hinweis.")))
+        showNews(listOf(ReleaseNotes(version = "1.4.1", changes = R.string.release_notes_1_4_1)))
 
-        composeTestRule.onNodeWithText("Wichtig: Ein Hinweis.").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Neu: Minutenpakete und Open Source", substring = true)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("<b>", substring = true).assertDoesNotExist()
     }
 
     @Test

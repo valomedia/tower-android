@@ -33,8 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 
 /**
  * Object for the navigation destination for the outdated app version screen.
@@ -61,19 +63,17 @@ fun OutdatedAppVersionScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Deine App benötigt ein Update",
+            text = stringResource(R.string.outdated_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
         Text(
-            text = "Bitte aktualisiere TOWER Assist über den Play Store, bevor du einen Anruf startest",
+            text = stringResource(R.string.outdated_subtitle),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(8.dp)
         )
         Text(
-            text = "Wir arbeiten kontinuierlich daran, unser Angebot zu verbessen. Gelegentlich ist es dafür notwendig, die App zu aktualisieren." +
-                    " Um die App zu aktualisieren, musst du zum Play Store gehen und dort auf „aktualisieren“ tippen. " +
-                    "Bevor du deine App aktualisiert hast, kannst du leider keinen Anruf starten.",
+            text = stringResource(R.string.outdated_message),
             modifier = Modifier.padding(8.dp)
         )
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import media.valo.tower_android.GERMAN
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 import org.junit.Rule
@@ -40,7 +41,7 @@ import org.robolectric.annotation.Config
  * Tests for what a tier's card says about the price in each state the store can be in.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(application = Application::class, qualifiers = GERMAN)
 class SubscriptionTierCardRobolectricTest {
 
     @get:Rule

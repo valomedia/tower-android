@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -126,7 +128,11 @@ fun SubscriptionTierCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${tier.minutesPerMonth} Minuten pro Monat",
+                    text = pluralStringResource(
+                        R.plurals.tier_minutes_per_month,
+                        tier.minutesPerMonth,
+                        tier.minutesPerMonth
+                    ),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 val description = offer?.description
@@ -140,9 +146,9 @@ fun SubscriptionTierCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = when {
-                        offer != null -> "${offer.formattedPrice} pro Monat"
-                        isLoading -> "Preis wird geladen…"
-                        else -> "Preis derzeit nicht verfügbar"
+                        offer != null -> stringResource(R.string.tier_price_per_month, offer.formattedPrice)
+                        isLoading -> stringResource(R.string.tier_price_loading)
+                        else -> stringResource(R.string.tier_price_unavailable)
                     },
                     style = MaterialTheme.typography.titleSmall
                 )
@@ -153,7 +159,13 @@ fun SubscriptionTierCard(
             enabled = canPurchase && !isOwned && !isLoading && offer != null,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
         ) {
-            Text(if (isOwned) "Aktives Abo" else "${tier.title} abonnieren")
+            Text(
+                if (isOwned) {
+                    stringResource(R.string.tier_active)
+                } else {
+                    stringResource(R.string.tier_subscribe, tier.title)
+                }
+            )
         }
     }
 }

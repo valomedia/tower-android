@@ -34,10 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 import media.valo.tower_android.BuildConfig
+import media.valo.tower_android.R
 import media.valo.tower_android.ui.elements.AppBarPreview
 
 /**
@@ -62,28 +64,28 @@ fun AboutScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "App Info",
+            stringResource(R.string.about_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
         OutlinedTextField(
             value = BuildConfig.APPLICATION_ID,
             onValueChange = {},
-            label = { Text("Identifier") },
+            label = { Text(stringResource(R.string.about_identifier)) },
             readOnly = true,
             modifier = Modifier.padding(8.dp)
         )
         OutlinedTextField(
             value = BuildConfig.VERSION_NAME,
             onValueChange = {},
-            label = { Text("Version") },
+            label = { Text(stringResource(R.string.about_version)) },
             readOnly = true,
             modifier = Modifier.padding(8.dp)
         )
         OutlinedTextField(
             value = BuildConfig.VERSION_CODE.toString(),
             onValueChange = {},
-            label = { Text("Build") },
+            label = { Text(stringResource(R.string.about_build)) },
             readOnly = true,
             modifier = Modifier.padding(8.dp)
         )

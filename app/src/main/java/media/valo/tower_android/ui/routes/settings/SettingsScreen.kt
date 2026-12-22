@@ -42,11 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 import media.valo.tower_android.data.local.preferences.settings.DummySettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.ui.elements.AppBarPreview
@@ -88,14 +90,14 @@ fun SettingsScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Einstellungen",
+            stringResource(R.string.settings_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
         OutlinedTextField(
             value = apiEndpoint,
             onValueChange = { apiEndpoint = it },
-            label = { Text("Server") },
+            label = { Text(stringResource(R.string.settings_server)) },
             singleLine = true,
             enabled = !isLoading,
             modifier = Modifier.padding(8.dp).focusRequester(focusRequester)

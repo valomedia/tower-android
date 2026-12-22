@@ -18,6 +18,10 @@
 
 package media.valo.tower_android.model
 
+import androidx.annotation.StringRes
+import media.valo.tower_android.R
+import media.valo.tower_android.utils.UiText
+
 //
 //  AssistanceSessionState.kt
 //  Tower_Android
@@ -25,28 +29,28 @@ package media.valo.tower_android.model
 
 /**
  * An enum representing the lifecycle of an assistance session.
+ *
+ * The user-facing wording lives in string resources, so that the name of a case stays the same in
+ * every language.
+ *
+ * @property labelRes   The string resource describing the state to the user.
  */
-enum class AssistanceSessionState {
+enum class AssistanceSessionState(@param:StringRes val labelRes: Int) {
 
-    INITIALIZING {
-        override fun toString(): String = "Verbindung herstellen…"
-    },
+    INITIALIZING(R.string.call_state_initializing),
 
-    WAITING {
-        override fun toString(): String = "Warten auf Assistenz…"
-    },
+    WAITING(R.string.call_state_waiting),
 
-    CONNECTING {
-        override fun toString(): String = "Anrufaufbau…"
-    },
+    CONNECTING(R.string.call_state_connecting),
 
-    CONNECTED {
-        override fun toString(): String = "Verbunden"
-    },
+    CONNECTED(R.string.call_state_connected),
 
-    DISCONNECTED {
-        override fun toString(): String = "Verbindung getrennt"
-    }
+    DISCONNECTED(R.string.call_state_disconnected);
+
+    /**
+     * The user-facing description of the state, resolved when it is presented.
+     */
+    val label: UiText get() = UiText.string(labelRes)
 
 }
 
@@ -64,8 +68,8 @@ class AssistanceSessionStatus private constructor(
     /**
      * The user-facing status message for the current assistance session.
      */
-    val displayString: String
-        get() = state.toDisplayString(queuePosition)
+    val displayText: UiText
+        get() = state.toDisplayText(queuePosition)
 
     companion object {
 
@@ -90,10 +94,9 @@ class AssistanceSessionStatus private constructor(
  *
  * @param queuePosition The zero-indexed queue position, if the backend has reported it.
  */
-fun AssistanceSessionState.toDisplayString(queuePosition: Int?): String =
+fun AssistanceSessionState.toDisplayText(queuePosition: Int?): UiText =
     when {
-        this != AssistanceSessionState.WAITING || queuePosition == null -> toString()
-        queuePosition == 0 -> "Wir sind gleich für dich da"
-        queuePosition == 1 -> "Eine Person vor dir"
-        else -> "$queuePosition Personen vor dir"
+        this != AssistanceSessionState.WAITING || queuePosition == null -> label
+        queuePosition == 0 -> UiText.string(R.string.call_queue_next)
+        else -> UiText.plural(R.plurals.call_queue_ahead, queuePosition, queuePosition)
     }

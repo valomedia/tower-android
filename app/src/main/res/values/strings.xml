@@ -22,5 +22,234 @@
   -->
 
 <resources>
-    <string name="app_name">Tower Assist</string>
+    <string name="app_name" translatable="false">Tower Assist</string>
+    <string name="wordmark" translatable="false">TOWER</string>
+    <string name="badge_tier" translatable="false">%1$s</string>
+    <string name="nav_back">Back</string>
+    <string name="nav_menu">Menu</string>
+    <string name="nav_more">More</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_contact">Contact</string>
+    <string name="nav_about">About</string>
+    <string name="nav_news">News</string>
+    <string name="menu_home">Home</string>
+    <string name="menu_profile">User profile</string>
+    <string name="menu_subscription">Subscription</string>
+    <string name="badge_subscription_active">Subscription active</string>
+    <string name="badge_subscription_suspended">Subscription suspended</string>
+    <string name="badge_purchase_pending">Purchase pending</string>
+    <string name="badge_free">Free</string>
+    <string name="action_continue">Continue</string>
+    <string name="permissions_rationale">To help you, we need your permission to access your phone’s calling features and to turn on the camera and microphone.</string>
+    <string name="field_first_name">First name</string>
+    <string name="field_last_name">Last name</string>
+    <string name="field_email">Email</string>
+    <string name="field_phone">Phone</string>
+    <string name="field_gender">Gender</string>
+    <string name="field_birthdate">Date of birth</string>
+    <string name="field_required">Required</string>
+    <string name="field_optional">Optional</string>
+    <string name="home_call_now">Call now</string>
+    <string name="call_hang_up">Hang up</string>
+    <string name="call_error_failed">Call failed, please try again.</string>
+    <string name="call_state_initializing">Connecting…</string>
+    <string name="call_state_waiting">Waiting for assistance…</string>
+    <string name="call_state_connecting">Setting up call…</string>
+    <string name="call_state_connected">Connected</string>
+    <string name="call_state_disconnected">Disconnected</string>
+    <string name="call_queue_next">We’ll be with you shortly</string>
+    <string name="call_history_unavailable">This feature is still in development and is not available.</string>
+    <string name="closed_title">We are currently closed</string>
+    <string name="closed_message">We are working on extending these hours.
+        If you have an appointment with us right now, tap Continue.
+        Otherwise you can book your personal appointment directly here.</string>
+    <string name="closed_book_appointment">Book an appointment</string>
+    <string name="outdated_title">Your app needs an update</string>
+    <string name="outdated_subtitle">Please update TOWER Assist via the Play Store before you start a call</string>
+    <string name="outdated_message">We are continuously working to improve our service.
+        Occasionally this requires updating the app.
+        To update the app, go to the Play Store and tap “Update”.
+        Until you have updated your app, you unfortunately cannot start a call.</string>
+    <string name="connection_error_title">Connection failed</string>
+    <string name="connection_error_message">Please check that you are connected to the internet
+        and that you have installed the latest version of the Tower Assist app.
+        If the problem persists, try again later or contact our support: %1$s</string>
+    <string name="connection_error_retry">Try again</string>
+    <string name="login_welcome">Welcome to</string>
+    <string name="signup_title">About you</string>
+    <string name="signup_intro">Please tell us your name so that we can address you better during calls.</string>
+    <string name="signup_newsletter">I would like to receive your monthly newsletter</string>
+    <string name="signup_submit">Sign up</string>
+    <string name="contact_title">Contact</string>
+    <string name="contact_intro">We look forward to your questions and suggestions.
+        Write us an email or call us at any time.
+        You can reach us Monday to Friday between 9 am and 5 pm.
+        You can find more information on our website.</string>
+    <string name="contact_mail_label">Email:</string>
+    <string name="contact_phone_label">Phone:</string>
+    <string name="contact_web_label">Web:</string>
+    <string name="contact_provider">Tower Assist is offered by:</string>
+    <string name="contact_source_label">Source code:</string>
+    <string name="about_title">App info</string>
+    <string name="about_identifier">Identifier</string>
+    <string name="about_version">Version</string>
+    <string name="about_build">Build</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_server">Server</string>
+    <string name="profile_title">User profile</string>
+    <string name="news_title">News</string>
+    <string name="gender_male">Male</string>
+    <string name="gender_female">Female</string>
+    <string name="gender_other">Other</string>
+    <string name="enum_no_selection">Not specified</string>
+    <string name="enum_select_option">Select option</string>
+    <string name="enum_clear">Clear selection</string>
+    <string name="date_select">Select date</string>
+    <string name="date_clear">Clear date</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="pricing_title">Our subscriptions</string>
+    <string name="pricing_refresh_action">Refresh subscriptions and restore purchases</string>
+    <string name="pricing_trial_ended">Your free trial has ended.</string>
+    <string name="pricing_trial_not_started">Your free trial begins with your first connected call.</string>
+    <string name="pricing_continue_free">Keep using for free</string>
+    <string name="pricing_continue_free_pending">Continuing for free does not cancel a pending purchase.</string>
+    <string name="pricing_active_tier">Your %1$s subscription is active.</string>
+    <string name="pricing_active">Your subscription is active.</string>
+    <string name="pricing_suspended">A subscription is paused or suspended.
+        Please manage it in Google Play.</string>
+    <string name="pricing_no_plan_change">Changing plans is not possible in the app.
+        You can manage or cancel your subscription in Google Play.</string>
+    <string name="pricing_manage">Manage subscription in Google Play</string>
+    <string name="pricing_pending_notice">Your purchase is awaiting confirmation from Google Play.
+        Please do not make another purchase.</string>
+    <string name="pricing_loading">Loading subscriptions…</string>
+    <string name="pricing_processing">Your purchase is being processed…</string>
+    <string name="pricing_play_unavailable">Google Play is currently unavailable.
+        You can keep using the app for free.</string>
+    <string name="pricing_guarantee">Success guarantee: if we were not successful together, no minutes are used.</string>
+    <string name="pricing_error_trial_unavailable">The remaining trial period could not be loaded.</string>
+    <string name="pricing_error_offers">Prices could not be loaded. Please try again.</string>
+    <string name="pricing_error_management_unavailable">Google Play could not be opened.
+        Manage your subscription at %1$s.</string>
+    <string name="error_reopen_subscription_page">Please reopen the subscription page to start the purchase.</string>
+    <string name="tier_price_per_month">%1$s per month</string>
+    <string name="tier_price_loading">Loading price…</string>
+    <string name="tier_price_unavailable">Price currently unavailable</string>
+    <string name="tier_active">Active subscription</string>
+    <string name="tier_subscribe">Subscribe to %1$s</string>
+    <string name="billing_error_acknowledgement">Your purchase was recognized but could not be confirmed yet.</string>
+    <string name="billing_error_pending">A purchase is still awaiting confirmation.
+        Please check it in Google Play.</string>
+    <string name="billing_error_already_owned">A subscription already exists.
+        Please manage it in Google Play.</string>
+    <string name="billing_error_item_unavailable">This subscription is currently unavailable on Google Play.</string>
+    <string name="billing_error_unsupported">Purchases through Google Play are not available on this device.</string>
+    <string name="billing_error_unreachable">Google Play is currently unreachable.
+        Please try again.</string>
+    <string name="billing_error_wait">Please wait until the current operation has finished.</string>
+    <string name="billing_error_subscription_unavailable">This subscription is currently unavailable.</string>
+    <string name="billing_error_no_monthly_plan">No monthly plan is available for this subscription.</string>
+    <string name="billing_error_timeout">Google Play is not responding. Please try again.</string>
+    <string name="billing_error_preview_unavailable">Purchases are not available in the preview.</string>
+    <string name="voucher_title">Redeem voucher</string>
+    <string name="voucher_redeemed">Voucher redeemed successfully.</string>
+    <string name="voucher_valid_until">Valid until: %1$s, %2$s</string>
+    <string name="voucher_redeem_another">Redeem another voucher</string>
+    <string name="voucher_code_label">Voucher code</string>
+    <string name="voucher_submitting">Redeeming voucher …</string>
+    <string name="voucher_redeem">Redeem</string>
+    <string name="voucher_error_format">Please enter a voucher code in the format %1$s.</string>
+    <string name="voucher_error_missing_user">Please restart the app to complete your registration.</string>
+    <string name="voucher_error_invalid_request">The redemption was rejected.
+        Please check the voucher code.</string>
+    <string name="voucher_error_not_redeemable">This voucher is unknown, expired, or has already been redeemed.</string>
+    <string name="voucher_error_unconfirmed">The redemption could not be confirmed.
+        The voucher may already have been redeemed.
+        Please contact us if anything is unclear.</string>
+    <string name="release_notes_1_7_0"><![CDATA[You can now redeem vouchers right in the app: Enter the code under “Subscription”.
+        As with every update, we have also fixed small bugs and made the app a little faster.
+        Questions?
+        Write to us at <u><a href=\"mailto:info@tower-assist.de\">info@tower-assist.de</a></u>.]]></string>
+    <string name="release_notes_1_6_0"><![CDATA[From now on you can choose and buy your minute package right in the app.
+        You will find the packages under “Subscription”.
+        As with every update, we have also fixed small bugs and made the app a little faster.]]></string>
+    <string name="release_notes_1_5_0"><![CDATA[The next step follows shortly after the last update:
+        Under “Subscription” you will now find all minute packages with their prices.
+        Do you have questions?
+        Feel free to call us, we will explain everything calmly.
+        As with every update, we have also fixed small bugs and made the app a little faster.]]></string>
+    <string name="release_notes_1_4_1"><![CDATA[<b>New: minute packages and open source</b><br><br>Minute packages are available from now on.
+        With them you buy time with our assistance.
+        You choose the package that suits you and book it right here in the app.
+        In addition, the TOWER Assist app is now open source.
+        That means its blueprint is public and anyone can check how it works.
+        Nothing changes in how you use it.
+        If you have questions, just call us.
+        We are happy to help.]]></string>
+    <string name="release_notes_1_4_0"><![CDATA[<b>Welcome to the TOWER Assist app</b><br><br>If you can read or hear this text,
+        everything worked: You are in the right app.
+        Here you will find TOWER Assist just as before.
+        The new TOWER Assist app looks almost the same as the previous TOWER Fernassistenz app.
+        That is intentional.
+        It also feels familiar with TalkBack.
+        You can now delete the TOWER Fernassistenz app from your phone.
+        From now on you only need the TOWER Assist app for TOWER.
+        If you are unsure or have questions, just call us.
+        We are happy to help.]]></string>
+    <string name="release_notes_1_3_0"><![CDATA[<b>We have moved!</b><br><br>Please install the new TOWER Assist app so that you can keep using our assistance as usual.
+        The previous TOWER Fernassistenz app will no longer be maintained and will be shut down soon.
+        The new app belongs to TOWER Assist GmbH and replaces the previous app.
+        Everything else stays as usual.<br><br><u><a href=\"https://tower-assist.de/app\">Install the TOWER Assist app now</a></u>]]></string>
+    <string name="release_notes_1_2_0"><![CDATA[Under “News” in the menu at the top right you can read at any time what has changed in the app.
+        After an update, we show you the news once automatically.<br><br><b>Important info</b>:
+        The remote assistance service will soon become chargeable.
+        Five minutes of remote assistance per month will remain free of charge.
+        We will inform you about the exact prices and conditions through our usual channels and of course in the app, too.]]></string>
+    <string name="release_notes_1_1_1"><![CDATA[If you end a call right away, you can now call again immediately.]]></string>
+    <string name="release_notes_1_1_0"><![CDATA[Appointments can now also be made outside opening hours.
+        Entering the email address is now mandatory.
+        The contact screen is even more accessible.
+        If the assistant switches the camera or takes a photo during a call, you hear a beep.
+        During a call, the assistant can turn on the flashlight to see better.]]></string>
+    <string name="release_notes_1_0_0"><![CDATA[The first version of TOWER Fernassistenz.
+        You can see at a glance when remote assistance is available to you,
+        and you can reach us in every way through the contact screen.
+        During a call, the assistant can switch between your cameras and take photos.
+        The call continues if you do something else on your phone in between,
+        and the app can be used in portrait and landscape.
+        You can subscribe to our newsletter right when you sign up,
+        and the app tells you when you need to update it.]]></string>
+    <plurals name="badge_trial_days">
+        <item quantity="one">Trial: %d day</item>
+        <item quantity="other">Trial: %d days</item>
+    </plurals>
+    <plurals name="call_queue_ahead">
+        <item quantity="one">One person ahead of you</item>
+        <item quantity="other">%d people ahead of you</item>
+    </plurals>
+    <plurals name="pricing_trial_days_remaining">
+        <item quantity="one">Your trial has %d day left.</item>
+        <item quantity="other">Your trial has %d days left.</item>
+    </plurals>
+    <plurals name="pricing_trial_started">
+        <item quantity="one">Your free trial has begun and lasts %d day.</item>
+        <item quantity="other">Your free trial has begun and lasts %d days.</item>
+    </plurals>
+    <plurals name="pricing_free_minutes">
+        <item quantity="one">Every month you get %d minute of remote assistance as a gift, with or without a subscription.
+            If you need more minutes, you can choose a subscription at any time
+            – even before or during your free trial.</item>
+        <item quantity="other">Every month you get %d minutes of remote assistance as a gift, with or without a subscription.
+            If you need more minutes, you can choose a subscription at any time
+            – even before or during your free trial.</item>
+    </plurals>
+    <plurals name="tier_minutes_per_month">
+        <item quantity="one">%d minute per month</item>
+        <item quantity="other">%d minutes per month</item>
+    </plurals>
+    <plurals name="voucher_balance">
+        <item quantity="one">Balance: %1$d minute</item>
+        <item quantity="other">Balance: %1$d minutes</item>
+    </plurals>
 </resources>

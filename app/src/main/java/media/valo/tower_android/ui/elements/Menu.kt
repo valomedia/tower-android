@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -55,6 +56,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
+import media.valo.tower_android.R
 import media.valo.tower_android.data.local.preferences.PreferencesManager
 import media.valo.tower_android.data.local.preferences.credentials.CredentialRepository
 import media.valo.tower_android.data.local.preferences.credentials.DummyCredentialDataSource
@@ -69,6 +71,8 @@ import media.valo.tower_android.ui.routes.pricing.PricingScreen
 import media.valo.tower_android.ui.routes.pricing.navigateToPricing
 import media.valo.tower_android.ui.routes.profile.ProfileScreen
 import media.valo.tower_android.ui.theme.TowerTheme
+import media.valo.tower_android.utils.UiText
+import media.valo.tower_android.utils.asString
 
 /**
  * Navigation drawer showing the profile and subscription status.
@@ -96,11 +100,11 @@ fun Menu(
     var userId by remember(viewModel) { mutableStateOf("") }
     var firstName by remember(viewModel) { mutableStateOf("") }
     var lastName by remember(viewModel) { mutableStateOf("") }
-    var badgeLabel by remember(viewModel) { mutableStateOf<String?>(null) }
+    var badgeLabel by remember(viewModel) { mutableStateOf<UiText?>(null) }
 
     // A null slot collapses badge spacing when the view model has no status label.
     val subscriptionBadge: (@Composable () -> Unit)? =
-        badgeLabel?.let { label -> ({ Text(text = label) }) }
+        badgeLabel?.let { label -> ({ Text(text = label.asString()) }) }
 
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -130,7 +134,7 @@ fun Menu(
             HorizontalDivider()
             Column(modifier = Modifier.padding(16.dp)) {
                 NavigationDrawerItem(
-                    label = { Text(text = "Startseite") },
+                    label = { Text(text = stringResource(R.string.menu_home)) },
                     selected = currentBackStackEntry?.destination?.hasRoute<HomeScreen>() == true,
                     onClick = {
                         scope.launch {
@@ -140,7 +144,7 @@ fun Menu(
                     }
                 )
                 NavigationDrawerItem(
-                    label = { Text(text = "Benutzerprofil") },
+                    label = { Text(text = stringResource(R.string.menu_profile)) },
                     selected = currentBackStackEntry?.destination?.hasRoute<ProfileScreen>() == true,
                     onClick = {
                         scope.launch {
@@ -150,7 +154,7 @@ fun Menu(
                     }
                 )
                 NavigationDrawerItem(
-                    label = { Text(text = "Abo") },
+                    label = { Text(text = stringResource(R.string.menu_subscription)) },
                     badge = subscriptionBadge,
                     selected = currentBackStackEntry?.destination?.hasRoute<PricingScreen>() == true,
                     onClick = {

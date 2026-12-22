@@ -47,7 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import media.valo.tower_android.R
 import media.valo.tower_android.ui.theme.TowerTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -90,7 +92,7 @@ fun DatePickerField(
         leadingIcon = {
             Icon(
                 imageVector = Icons.Default.DateRange,
-                contentDescription = "Datum auswählen"
+                contentDescription = stringResource(R.string.date_select)
             )
         },
         trailingIcon = {
@@ -101,7 +103,7 @@ fun DatePickerField(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Clear,
-                        contentDescription = "Datum löschen"
+                        contentDescription = stringResource(R.string.date_clear)
                     )
                 }
             }
@@ -163,12 +165,12 @@ private fun DatePickerModal(
                     )
                 }
             ) {
-                Text("Ok")
+                Text(stringResource(R.string.dialog_ok))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Abbrechen")
+                Text(stringResource(R.string.dialog_cancel))
             }
         },
         modifier = modifier
