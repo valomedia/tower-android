@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import media.valo.tower_android.R
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingException
 import media.valo.tower_android.data.remote.billing.BillingRepository
@@ -44,10 +45,14 @@ import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TrialState
 import media.valo.tower_android.utils.AppScope
+import media.valo.tower_android.utils.UiText
 import java.io.IOException
 import javax.inject.Inject
 
 private const val TAG = "PricingViewModel"
+
+/** The manual address of Play's subscription management, shown when the link cannot be opened. */
+private const val MANAGEMENT_URL_TEXT = "play.google.com/store/account/subscriptions"
 
 /**
  * Pricing presentation combining store offers, purchase status, and local trial snapshots.
@@ -80,7 +85,7 @@ class PricingViewModel @Inject constructor(
     var trialState by mutableStateOf<TrialState?>(null)
         private set
     /** Trial-read failure for snackbar presentation, cleared by dismissal or a successful read. */
-    var trialError by mutableStateOf<String?>(null)
+    var trialError by mutableStateOf<UiText?>(null)
         private set
     /** Whether ownership restoration and offer loading are in progress. */
     var isLoading by mutableStateOf(false)
@@ -89,14 +94,17 @@ class PricingViewModel @Inject constructor(
     var isLaunchingPurchase by mutableStateOf(false)
         private set
     /** Offer-loading failure, cleared by a new refresh or [clearError]. */
-    var offersError by mutableStateOf<String?>(null)
+    var offersError by mutableStateOf<UiText?>(null)
         private set
     /** Checkout-host or subscription-management failure that the screen can dismiss. */
-    var actionError by mutableStateOf<String?>(null)
+    var actionError by mutableStateOf<UiText?>(null)
         private set
 
-    /** Current failures, combined for a single snackbar and deduplicated by message. */
-    val errors: List<String>
+    /**
+     * Current failures, combined for a single snackbar and deduplicated by message.
+     * They are resolved when presented, so they follow the language in effect then.
+     */
+    val errors: List<UiText>
         get() = listOfNotNull(billingState.error, offersError, actionError, trialError).distinct()
 
     init {
@@ -117,7 +125,7 @@ class PricingViewModel @Inject constructor(
                 if (error !is IOException) throw error
                 Log.w(TAG, "Could not read the trial state", error)
                 trialState = null
-                trialError = "Die verbleibende Testphase konnte nicht geladen werden."
+                trialError = UiText.string(R.string.pricing_error_trial_unavailable)
             }.collect {
                 trialState = it
                 trialError = null
@@ -170,7 +178,7 @@ class PricingViewModel @Inject constructor(
                     offersByTier.putAll(offers)
                 } catch (error: BillingException) {
                     offersByTier.clear()
-                    offersError = "Preise konnten nicht geladen werden. Bitte versuche es erneut."
+                    offersError = UiText.string(R.string.pricing_error_offers)
                     Log.w(TAG, "Could not load the subscription offers", error)
                 }
             } finally {
@@ -191,7 +199,7 @@ class PricingViewModel @Inject constructor(
     suspend fun purchase(activity: Activity, tier: SubscriptionTier) {
         if (!canPurchase(tier, billingRepository.state.value)) return
         if (activity.isFinishing || activity.isDestroyed) {
-            actionError = "Bitte öffne die Abonnementseite erneut, um den Kauf zu starten."
+            actionError = UiText.string(R.string.error_reopen_subscription_page)
             return
         }
         isLaunchingPurchase = true
@@ -207,8 +215,10 @@ class PricingViewModel @Inject constructor(
 
     /** Show a manual Play management URL after opening the external subscription page fails. */
     fun reportManagementUnavailable() {
-        actionError = "Google Play konnte nicht geöffnet werden. " +
-            "Verwalte dein Abo unter play.google.com/store/account/subscriptions."
+        actionError = UiText.string(
+            R.string.pricing_error_management_unavailable,
+            MANAGEMENT_URL_TEXT
+        )
     }
 
     /**
@@ -217,7 +227,7 @@ class PricingViewModel @Inject constructor(
      * Local action, offer, and trial errors are matched individually.
      * Ownership and purchase eligibility retain their current values.
      */
-    fun clearError(messages: List<String> = errors) {
+    fun clearError(messages: List<UiText> = errors) {
         if (billingRepository.state.value.error in messages) billingRepository.clearError()
         if (actionError in messages) actionError = null
         if (offersError in messages) offersError = null

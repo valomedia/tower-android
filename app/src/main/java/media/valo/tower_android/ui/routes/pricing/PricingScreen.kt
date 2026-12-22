@@ -56,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -71,6 +73,7 @@ import androidx.navigation.NavController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 import media.valo.tower_android.data.local.preferences.settings.DummySettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingRepository
@@ -84,6 +87,7 @@ import media.valo.tower_android.ui.elements.AppBarPreview
 import media.valo.tower_android.ui.routes.vouchers.VoucherContent
 import media.valo.tower_android.ui.routes.vouchers.VoucherViewModel
 import media.valo.tower_android.utils.CoroutineScopeModule
+import media.valo.tower_android.utils.asString
 
 /**
  * Navigation destination for subscription pricing and checkout.
@@ -108,7 +112,7 @@ data class PricingScreen(val isTrialJustStarted: Boolean = false)
  * @param modifier Layout modifier for the pricing content.
  * @param viewModel Store and trial presentation state, retained across configuration changes.
  * @param voucherViewModel Redemption state retained for this pricing destination, independent of refresh.
- * @param onContinue Leave pricing after "Kostenlos weiter nutzen".
+ * @param onContinue Leave pricing after the user chooses to keep using the app for free.
  * The host supplies navigation; the default callback leaves the screen in place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,12 +139,15 @@ fun PricingScreen(
     val trial = viewModel.trialState
     val showTrialNotice = isTrialJustStarted && (trial?.remainingDays ?: 0) > 0
     val errors = viewModel.errors
+    // Resolved in composition, because the effect below is not composable.
+    val errorMessage = errors.map { it.asString() }.joinToString("\n")
+    val refreshActionLabel = stringResource(R.string.pricing_refresh_action)
 
-    LaunchedEffect(viewModel, lifecycleOwner, snackbarHostState, errors) {
+    LaunchedEffect(viewModel, lifecycleOwner, snackbarHostState, errors, errorMessage) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (errors.isNotEmpty()) {
                 snackbarHostState.showSnackbar(
-                    message = errors.joinToString("\n"),
+                    message = errorMessage,
                     withDismissAction = true,
                     duration = SnackbarDuration.Long
                 )
@@ -177,7 +184,7 @@ fun PricingScreen(
         modifier = modifier.imePadding().semantics {
             if (!viewModel.isLoading && !viewModel.isLaunchingPurchase) {
                 customActions = listOf(
-                    CustomAccessibilityAction("Abos aktualisieren und Käufe wiederherstellen") {
+                    CustomAccessibilityAction(refreshActionLabel) {
                         viewModel.refresh()
                         true
                     }
@@ -190,7 +197,7 @@ fun PricingScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "Unsere Abos",
+                stringResource(R.string.pricing_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(8.dp)
             )
@@ -200,19 +207,24 @@ fun PricingScreen(
             if (trial != null) {
                 Text(
                     text = when {
-                        trial.isExpired -> "Deine kostenlose Testphase ist beendet."
+                        trial.isExpired -> stringResource(R.string.pricing_trial_ended)
                         trial.remainingDays == null ->
-                            "Deine kostenlose Testphase beginnt mit deinem ersten verbundenen Anruf."
-                        trial.remainingDays == 1 -> "Deine Testphase läuft noch 1 Tag."
-                        else -> "Deine Testphase läuft noch ${trial.remainingDays} Tage."
+                            stringResource(R.string.pricing_trial_not_started)
+                        else -> pluralStringResource(
+                            R.plurals.pricing_trial_days_remaining,
+                            trial.remainingDays,
+                            trial.remainingDays
+                        )
                     },
                     modifier = Modifier.padding(8.dp)
                 )
             }
             Text(
-                "Jeden Monat bekommst du $FREE_MINUTES_PER_MONTH Minuten Fernassistenz geschenkt, " +
-                    "mit oder ohne Abo. Wenn du mehr Minuten brauchst, kannst du jederzeit ein Abo " +
-                    "wählen – auch vor oder während deiner kostenlosen Testphase.",
+                pluralStringResource(
+                    R.plurals.pricing_free_minutes,
+                    FREE_MINUTES_PER_MONTH,
+                    FREE_MINUTES_PER_MONTH
+                ),
                 modifier = Modifier.padding(8.dp)
             )
             val ownedTier = billing.ownedTier
@@ -224,30 +236,33 @@ fun PricingScreen(
                     },
                     modifier = Modifier.padding(8.dp).fillMaxWidth()
                 ) {
-                    Text("Kostenlos weiter nutzen")
+                    Text(stringResource(R.string.pricing_continue_free))
                 }
                 if (billing.hasPendingPurchase) {
                     Text(
-                        "Kostenlos weiternutzen storniert keinen ausstehenden Kauf.",
+                        stringResource(R.string.pricing_continue_free_pending),
                         modifier = Modifier.padding(8.dp)
                     )
                 }
             } else {
                 if (billing.hasActiveSubscription) {
                     Text(
-                        text = if (ownedTier != null) "Dein Abo ${ownedTier.title} ist aktiv." else "Dein Abo ist aktiv.",
+                        text = if (ownedTier != null) {
+                            stringResource(R.string.pricing_active_tier, ownedTier.title)
+                        } else {
+                            stringResource(R.string.pricing_active)
+                        },
                         modifier = Modifier.padding(8.dp)
                     )
                 }
                 if (billing.hasSuspendedSubscription) {
                     Text(
-                        "Ein Abonnement ist pausiert oder ausgesetzt. Bitte verwalte es bei Google Play.",
+                        stringResource(R.string.pricing_suspended),
                         modifier = Modifier.padding(8.dp)
                     )
                 }
                 Text(
-                    "Ein Tarifwechsel ist in der App nicht möglich. " +
-                        "Verwalten oder kündigen kannst du es bei Google Play.",
+                    stringResource(R.string.pricing_no_plan_change),
                     modifier = Modifier.padding(8.dp)
                 )
                 OutlinedButton(
@@ -259,22 +274,22 @@ fun PricingScreen(
                     },
                     modifier = Modifier.padding(8.dp).fillMaxWidth()
                 ) {
-                    Text("Abo bei Google Play verwalten")
+                    Text(stringResource(R.string.pricing_manage))
                 }
             }
             if (billing.hasPendingPurchase) {
                 Text(
-                    "Dein Kauf wartet auf Bestätigung durch Google Play. " +
-                        "Bitte schließe keinen weiteren Kauf ab.",
+                    stringResource(R.string.pricing_pending_notice),
                     modifier = Modifier.padding(8.dp)
                 )
             }
             when {
-                viewModel.isLoading -> Text("Abos werden geladen…", Modifier.padding(8.dp))
+                viewModel.isLoading ->
+                    Text(stringResource(R.string.pricing_loading), Modifier.padding(8.dp))
                 billing.isProcessing || viewModel.isLaunchingPurchase ->
-                    Text("Dein Kauf wird verarbeitet…", Modifier.padding(8.dp))
+                    Text(stringResource(R.string.pricing_processing), Modifier.padding(8.dp))
                 !billing.isReady -> Text(
-                    "Google Play ist derzeit nicht verfügbar. Du kannst kostenlos weiter nutzen.",
+                    stringResource(R.string.pricing_play_unavailable),
                     Modifier.padding(8.dp)
                 )
             }
@@ -296,8 +311,7 @@ fun PricingScreen(
                 )
             }
             Text(
-                "Erfolgsgarantie: wenn wir gemeinsam nicht erfolgreich waren, werden keine Minuten " +
-                    "verbraucht.",
+                stringResource(R.string.pricing_guarantee),
                 modifier = Modifier.padding(8.dp)
             )
             VoucherContent(
@@ -349,7 +363,11 @@ private fun TrialNotice(modifier: Modifier = Modifier) {
         modifier = modifier
     ) {
         Text(
-            "Deine kostenlose Testphase hat begonnen und läuft $TRIAL_DURATION_DAYS Tage.",
+            pluralStringResource(
+                R.plurals.pricing_trial_started,
+                TRIAL_DURATION_DAYS,
+                TRIAL_DURATION_DAYS
+            ),
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(16.dp)
         )

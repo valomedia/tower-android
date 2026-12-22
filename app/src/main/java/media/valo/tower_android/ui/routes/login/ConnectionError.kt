@@ -29,15 +29,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import media.valo.tower_android.R
 import media.valo.tower_android.ui.routes.loading.LoadingScreen
 import kotlinx.coroutines.launch
 
@@ -45,6 +46,8 @@ import kotlinx.coroutines.launch
 //  ConnectionError.kt
 //  Tower_Android
 //
+
+private const val SUPPORT_EMAIL = "feedback@tower-assist.de"
 
 /**
  * A message telling the user that the app could not connect to the service, with a button to retry.
@@ -64,24 +67,25 @@ fun ConnectionError(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Verbindung fehlgeschlagen",
+            stringResource(R.string.connection_error_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
+        // The translation decides where the address goes; annotate it without changing the text.
+        val message = stringResource(R.string.connection_error_message, SUPPORT_EMAIL)
+        val emailStart = message.indexOf(SUPPORT_EMAIL)
         Text(
             text = buildAnnotatedString {
-                append(
-                    "Bitte überprüfe ob du mit dem Internet verbunden bist, und die aktuelle Version der " +
-                            "Tower-Assist-App installiert hast. Wenn das Problem weiterhin auftritt, " +
-                            "versuche es später erneut, oder wende dich an unseren Support: "
-                )
-                withLink(
-                    LinkAnnotation.Url(
-                        "mailto:feedback@tower-assist.de",
-                        TextLinkStyles(style = SpanStyle(color = Color.Blue))
+                append(message)
+                if (emailStart >= 0) {
+                    addLink(
+                        LinkAnnotation.Url(
+                            "mailto:$SUPPORT_EMAIL",
+                            TextLinkStyles(style = SpanStyle(color = Color.Blue))
+                        ),
+                        emailStart,
+                        emailStart + SUPPORT_EMAIL.length
                     )
-                ) {
-                    append("feedback@tower-assist.de")
                 }
             },
             modifier = Modifier.padding(8.dp)
@@ -94,7 +98,7 @@ fun ConnectionError(
             },
             modifier = Modifier.padding(8.dp)
         ) {
-            Text("Erneut versuchen")
+            Text(stringResource(R.string.connection_error_retry))
         }
     }
 }

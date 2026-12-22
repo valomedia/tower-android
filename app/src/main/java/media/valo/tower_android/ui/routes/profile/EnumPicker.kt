@@ -46,7 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import media.valo.tower_android.R
 import media.valo.tower_android.model.Gender
 import media.valo.tower_android.ui.theme.TowerTheme
 import kotlin.enums.enumEntries
@@ -58,6 +60,8 @@ import kotlin.enums.enumEntries
  * This element displays as an `OutlinedTextField` with a `DropdownMenu` to select an `Enum` case.
  *
  * @param value         The value shown in the field.
+ * @param optionLabel   The user-facing text for a case, in the current language.
+ *                      The name of the case is never shown, as it is not meant to be localized.
  * @param onValueChange The callback that is triggered when the value is changed.
  * @param label         The label to be displayed on the field.
  * @param enabled       Whether the date field responds to user input, and appears enabled both
@@ -68,6 +72,7 @@ import kotlin.enums.enumEntries
 inline fun <reified T : Enum<T>> EnumPicker(
     value: T?,
     crossinline onValueChange: (T?) -> Unit,
+    noinline optionLabel: @Composable (T) -> String,
     noinline label: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
     modifier: Modifier = Modifier
@@ -78,7 +83,7 @@ inline fun <reified T : Enum<T>> EnumPicker(
 
     Box(modifier = modifier) {
         OutlinedTextField(
-            value = value?.toString() ?: "Keine Angabe",
+            value = value?.let { optionLabel(it) } ?: stringResource(R.string.enum_no_selection),
             onValueChange = {},
             label = label,
             readOnly = true,
@@ -86,7 +91,7 @@ inline fun <reified T : Enum<T>> EnumPicker(
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Option auswählen"
+                    contentDescription = stringResource(R.string.enum_select_option)
                 )
             },
             trailingIcon = {
@@ -97,7 +102,7 @@ inline fun <reified T : Enum<T>> EnumPicker(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Clear,
-                            contentDescription = "Angabe löschen"
+                            contentDescription = stringResource(R.string.enum_clear)
                         )
                     }
                 }
@@ -122,7 +127,7 @@ inline fun <reified T : Enum<T>> EnumPicker(
             ) {
                 for (t in enumEntries<T>()) {
                     DropdownMenuItem(
-                        text = { Text(t.toString()) },
+                        text = { Text(optionLabel(t)) },
                         onClick = { onValueChange(t) }
                     )
                 }
@@ -138,6 +143,11 @@ inline fun <reified T : Enum<T>> EnumPicker(
 @Composable
 fun EnumPickerPreview() {
     TowerTheme {
-        EnumPicker(value = Gender.OTHER, onValueChange = {}, label = { Text("Geschlecht") })
+        EnumPicker(
+            value = Gender.OTHER,
+            onValueChange = {},
+            optionLabel = { stringResource(it.labelRes) },
+            label = { Text(stringResource(R.string.field_gender)) }
+        )
     }
 }

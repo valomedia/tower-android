@@ -35,6 +35,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 
 /**
  * Object for the navigation destination for the contact screen.
@@ -60,6 +62,10 @@ fun ContactScreen(
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
+    val mailLabel = stringResource(R.string.contact_mail_label)
+    val phoneLabel = stringResource(R.string.contact_phone_label)
+    val webLabel = stringResource(R.string.contact_web_label)
+    val sourceLabel = stringResource(R.string.contact_source_label)
 
     Column(
         modifier = modifier.verticalScroll(scrollState).padding(horizontal = 6.dp),
@@ -67,22 +73,20 @@ fun ContactScreen(
     ) {
         Text(
             style = MaterialTheme.typography.titleLarge,
-            text = "Kontakt",
+            text = stringResource(R.string.contact_title),
             modifier = Modifier.padding(8.dp)
         )
         Column(
             horizontalAlignment = AbsoluteAlignment.Left
         ){
             Text(
-                text = "Wir freuen uns über deine Fragen und Anregungen. " +
-                        "Schreib uns jederzeit eine Mail oder ruf uns an. " +
-                        "Wir sind von Montag bis Freitag zwischen 9 und 17 Uhr erreichbar. " +
-                        "Weitere Infos findest du auf unserer Webseite.",
+                text = stringResource(R.string.contact_intro),
                 modifier = Modifier.padding(8.dp)
             )
             Text(
                 text = buildAnnotatedString {
-                    append("Mail: ")
+                    append(mailLabel)
+                    append(" ")
                     withLink(
                         LinkAnnotation.Url(
                             "mailto:feedback@tower-assist.de",
@@ -99,7 +103,8 @@ fun ContactScreen(
             )
             Text(
                 text = buildAnnotatedString {
-                    append("Telefon: ")
+                    append(phoneLabel)
+                    append(" ")
                     withLink(
                         LinkAnnotation.Url(
                             "tel:+491735331781",
@@ -116,7 +121,8 @@ fun ContactScreen(
             )
             Text(
                 text = buildAnnotatedString {
-                    append("Web: ")
+                    append(webLabel)
+                    append(" ")
                     withLink(
                         LinkAnnotation.Url(
                             "https://tower-assist.de/",
@@ -133,7 +139,7 @@ fun ContactScreen(
             )
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
             Text(
-                text = "Tower Assist ist ein Angebot von:",
+                text = stringResource(R.string.contact_provider),
                 modifier = Modifier.padding(8.dp)
             )
             Text(
@@ -158,7 +164,8 @@ fun ContactScreen(
             )
             Text(
                 text = buildAnnotatedString {
-                    append("Quellcode: ")
+                    append(sourceLabel)
+                    append(" ")
                     withLink(
                         LinkAnnotation.Url(
                             "https://github.com/valomedia/tower-android/",

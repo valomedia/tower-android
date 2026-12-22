@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -52,6 +53,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
+import media.valo.tower_android.R
 import media.valo.tower_android.ui.elements.AppBar
 import media.valo.tower_android.ui.elements.Menu
 import media.valo.tower_android.ui.elements.RequirePermissions
@@ -122,9 +124,7 @@ fun TowerApp(navController: NavHostController) {
                             Manifest.permission.RECORD_AUDIO,
                             Manifest.permission.CAMERA
                         ),
-                        rationale = "Um Dir helfen zu können, benötigen wir Deine Erlaubnis, auf "
-                                + "die Anruffunktionen deines Telefons zuzugreifen und Kamera und "
-                                + "Mikrofon einzuschalten.",
+                        rationale = stringResource(R.string.permissions_rationale),
                         modifier = modifier
                     ) {
                         HomeScreen(

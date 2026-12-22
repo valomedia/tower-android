@@ -30,9 +30,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import media.valo.tower_android.R
 import media.valo.tower_android.data.local.preferences.PreferencesManager
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.TrialState
+import media.valo.tower_android.utils.UiText
 import java.io.IOException
 import javax.inject.Inject
 
@@ -71,14 +73,14 @@ class MenuViewModel @Inject constructor(
     val lastNameFlow: Flow<String?> = preferencesManager.profileRepository.lastNameFlow
 
     /**
-     * German subscription badge, ordered by active tier, other active ownership,
+     * Subscription badge text, resolved on presentation, ordered by active tier, other active ownership,
      * suspended subscription, pending purchase, then local trial status.
      * Expired trials show free usage; an unstarted trial yields `null` to omit the badge.
      *
      * Recollect on drawer opening or foreground to update the remaining trial days.
      * A trial-read failure falls back to store ownership for the badge.
      */
-    val subscriptionBadgeFlow: Flow<String?> = combine(
+    val subscriptionBadgeFlow: Flow<UiText?> = combine(
         preferencesManager.settingsRepository.trialStateFlow.catch { error ->
             if (error !is IOException) throw error
             Log.w("MenuViewModel", "Could not read the trial state", error)
@@ -87,14 +89,13 @@ class MenuViewModel @Inject constructor(
         billingRepository.state
     ) { trial, billing ->
         when {
-            billing.ownedTier != null -> billing.ownedTier.title
-            billing.hasActiveSubscription -> "Abo aktiv"
-            billing.hasSuspendedSubscription -> "Abo ausgesetzt"
-            billing.hasPendingPurchase -> "Kauf ausstehend"
-            trial.isExpired -> "Kostenlos"
+            billing.ownedTier != null -> UiText.string(R.string.badge_tier, billing.ownedTier.title)
+            billing.hasActiveSubscription -> UiText.string(R.string.badge_subscription_active)
+            billing.hasSuspendedSubscription -> UiText.string(R.string.badge_subscription_suspended)
+            billing.hasPendingPurchase -> UiText.string(R.string.badge_purchase_pending)
+            trial.isExpired -> UiText.string(R.string.badge_free)
             trial.remainingDays == null -> null
-            trial.remainingDays == 1 -> "Testphase: 1 Tag"
-            else -> "Testphase: ${trial.remainingDays} Tage"
+            else -> UiText.plural(R.plurals.badge_trial_days, trial.remainingDays, trial.remainingDays)
         }
     }.distinctUntilChanged()
 

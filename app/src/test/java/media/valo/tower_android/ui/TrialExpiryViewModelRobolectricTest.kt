@@ -29,11 +29,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
+import media.valo.tower_android.TestMessages
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingRepository
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionTier
+import media.valo.tower_android.text
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +87,7 @@ class TrialExpiryViewModelRobolectricTest {
             BillingState(hasPendingPurchase = true, isReady = true),
             BillingState(isReady = false),
             BillingState(isReady = true, isProcessing = true),
-            BillingState(isReady = true, error = "Offline")
+            BillingState(isReady = true, error = TestMessages.offline)
         )
         for (state in states) {
             billing.setState(state)

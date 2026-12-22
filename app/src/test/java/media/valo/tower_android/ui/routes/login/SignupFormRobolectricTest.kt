@@ -26,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeProfileDataSource
 import media.valo.tower_android.FakeSettingsDataSource
+import media.valo.tower_android.GERMAN
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.newsletter.DummyNewsletterDataSource
@@ -48,7 +49,7 @@ import org.robolectric.annotation.Config
  * Tests for the signup form taking a first-time user off the news screen.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(application = Application::class, qualifiers = GERMAN)
 class SignupFormRobolectricTest {
 
     @get:Rule

@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.NavController
@@ -57,6 +58,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
+import media.valo.tower_android.R
 import media.valo.tower_android.ui.routes.about.AboutScreen
 import media.valo.tower_android.ui.routes.call.CallScreen
 import media.valo.tower_android.ui.routes.contact.ContactScreen
@@ -126,7 +128,7 @@ fun AppBar(
             ),
             title = {
                 Text(
-                    "Tower Assist",
+                    stringResource(R.string.app_name),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -143,7 +145,7 @@ fun AppBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Zurück"
+                            contentDescription = stringResource(R.string.nav_back)
                         )
                     }
                     else -> IconButton(
@@ -161,7 +163,7 @@ fun AppBar(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Menu,
-                            contentDescription = "Menü"
+                            contentDescription = stringResource(R.string.nav_menu)
                         )
                     }
                 }
@@ -173,33 +175,33 @@ fun AppBar(
                     IconButton(onClick = { expanded = true }) {
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
-                            contentDescription = "Mehr"
+                            contentDescription = stringResource(R.string.nav_more)
                         )
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("Einstellungen") },
+                            text = { Text(stringResource(R.string.nav_settings)) },
                             onClick = {
                                 navController.navigate(route = SettingsScreen)
                                 expanded = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Kontakt") },
+                            text = { Text(stringResource(R.string.nav_contact)) },
                             onClick = {
                                 navController.navigate(route = ContactScreen)
                                 expanded = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Über") },
+                            text = { Text(stringResource(R.string.nav_about)) },
                             onClick = {
                                 navController.navigate(route = AboutScreen)
                                 expanded = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Neuigkeiten") },
+                            text = { Text(stringResource(R.string.nav_news)) },
                             onClick = {
                                 navController.navigate(route = NewsScreen)
                                 expanded = false

@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
+import media.valo.tower_android.R
 import media.valo.tower_android.data.local.preferences.profile.DummyProfileDataSource
 import media.valo.tower_android.data.local.preferences.profile.ProfileRepository
 import media.valo.tower_android.data.local.preferences.settings.DummySettingsDataSource
@@ -106,20 +108,20 @@ fun SignupForm(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "Angaben zu dir",
+                stringResource(R.string.signup_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(8.dp)
             )
             Text(
-                "Verrate uns bitte deinen Namen, damit wir dich bei Anrufen besser ansprechen können.",
+                stringResource(R.string.signup_intro),
                 modifier = Modifier.padding(8.dp)
             )
             Row(modifier = Modifier.padding(8.dp)) {
                 OutlinedTextField(
                     value = firstName,
                     onValueChange = { firstName = it },
-                    label = { Text("Vorname") },
-                    placeholder = { Text("Erforderlich") },
+                    label = { Text(stringResource(R.string.field_first_name)) },
+                    placeholder = { Text(stringResource(R.string.field_required)) },
                     singleLine = true,
                     enabled = !isLoading,
                     modifier = Modifier
@@ -130,8 +132,8 @@ fun SignupForm(
                 OutlinedTextField(
                     value = lastName,
                     onValueChange = { lastName = it },
-                    label = { Text("Nachname") },
-                    placeholder = { Text("Optional") },
+                    label = { Text(stringResource(R.string.field_last_name)) },
+                    placeholder = { Text(stringResource(R.string.field_optional)) },
                     singleLine = true,
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth()
@@ -140,8 +142,8 @@ fun SignupForm(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Email") },
-                placeholder = { Text("Erforderlich") },
+                label = { Text(stringResource(R.string.field_email)) },
+                placeholder = { Text(stringResource(R.string.field_required)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier
@@ -160,7 +162,7 @@ fun SignupForm(
                     enabled = email.isNotEmpty()
                 )
                 Text(
-                    text = "Ich möchte euren monatlichen Newsletter erhalten",
+                    text = stringResource(R.string.signup_newsletter),
                     modifier = Modifier
                 )
             }
@@ -183,7 +185,7 @@ fun SignupForm(
                 },
                 modifier = Modifier.padding(8.dp)
             ) {
-                Text("Anmelden")
+                Text(stringResource(R.string.signup_submit))
             }
         }
     } else {

@@ -24,11 +24,13 @@ import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import media.valo.tower_android.FakeTowerDataSource
+import media.valo.tower_android.R
 import media.valo.tower_android.data.remote.tower.TowerDataSource
 import media.valo.tower_android.data.remote.tower.TowerRepository
 import media.valo.tower_android.data.remote.tower.VoucherRedemptionException
 import media.valo.tower_android.model.RedeemedVoucher
 import media.valo.tower_android.model.dummyRedeemedVoucher
+import media.valo.tower_android.utils.UiText
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +87,7 @@ class VoucherViewModelRobolectricTest {
             assertNull(vm.state.error)
             vm.redeem()
             idle()
-            assertTrue(vm.state.error.orEmpty().contains("ABCD-2345"))
+            assertEquals(UiText.string(R.string.voucher_error_format, "ABCD-2345"), vm.state.error)
             assertEquals(invalid, vm.state.code)
             assertFalse(vm.state.isSubmitting)
             assertNull(vm.state.receipt)
@@ -136,9 +138,12 @@ class VoucherViewModelRobolectricTest {
     @Test
     fun `explains registration syntax and unavailable voucher rejections`() {
         val expected = mapOf(
-            VoucherRedemptionException.Reason.MISSING_USER to "Registrierung",
-            VoucherRedemptionException.Reason.INVALID_REQUEST to "prüfe den Gutscheincode",
-            VoucherRedemptionException.Reason.NOT_REDEEMABLE to "unbekannt, abgelaufen"
+            VoucherRedemptionException.Reason.MISSING_USER to
+                UiText.string(R.string.voucher_error_missing_user),
+            VoucherRedemptionException.Reason.INVALID_REQUEST to
+                UiText.string(R.string.voucher_error_invalid_request),
+            VoucherRedemptionException.Reason.NOT_REDEEMABLE to
+                UiText.string(R.string.voucher_error_not_redeemable)
         )
         expected.forEach { (reason, message) ->
             val vm = createViewModel { throw VoucherRedemptionException(reason) }
@@ -146,7 +151,7 @@ class VoucherViewModelRobolectricTest {
             vm.redeem()
             idle()
 
-            assertTrue(vm.state.error.orEmpty().contains(message))
+            assertEquals(message, vm.state.error)
             assertEquals("ABCD-2345", vm.state.code)
             assertNull(vm.state.receipt)
             assertFalse(vm.state.isSubmitting)
@@ -168,7 +173,7 @@ class VoucherViewModelRobolectricTest {
         vm.redeem()
         idle()
 
-        assertTrue(vm.state.error.orEmpty().contains("könnte bereits eingelöst sein"))
+        assertEquals(UiText.string(R.string.voucher_error_unconfirmed), vm.state.error)
         assertEquals("ABCD-2345", vm.state.code)
         assertFalse(vm.state.isSubmitting)
         assertNull(vm.state.receipt)

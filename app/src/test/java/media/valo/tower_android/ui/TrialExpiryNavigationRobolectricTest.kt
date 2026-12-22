@@ -52,6 +52,8 @@ import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
 import media.valo.tower_android.FakeTowerDataSource
+import media.valo.tower_android.GERMAN
+import media.valo.tower_android.TestMessages
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingRepository
@@ -81,7 +83,7 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(application = Application::class, qualifiers = GERMAN)
 class TrialExpiryNavigationRobolectricTest {
     @get:Rule
     val compose = createComposeRule()
@@ -272,7 +274,7 @@ class TrialExpiryNavigationRobolectricTest {
 
     @Test
     fun `offline billing leaves call action available`() {
-        billing.refreshError = "Offline"
+        billing.refreshError = TestMessages.offline
         show()
         compose.onNodeWithContentDescription("Jetzt anrufen").performClick()
         compose.waitForIdle()

@@ -34,6 +34,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import media.valo.tower_android.FakeBillingDataSource
 import media.valo.tower_android.FakeSettingsDataSource
+import media.valo.tower_android.R
+import media.valo.tower_android.TestMessages
 import media.valo.tower_android.data.local.preferences.settings.SettingsDataSource
 import media.valo.tower_android.data.local.preferences.settings.SettingsRepository
 import media.valo.tower_android.data.remote.billing.BillingDataSource
@@ -42,7 +44,9 @@ import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.model.TRIAL_DURATION_DAYS
+import media.valo.tower_android.text
 import media.valo.tower_android.ui.TrialExpiryViewModel
+import media.valo.tower_android.utils.UiText
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,12 +141,12 @@ class PricingViewModelRobolectricTest {
 
     @Test
     fun `ownership readiness is required even when every price is available`() {
-        val fake = FakeBillingDataSource(testOffers).apply { refreshError = "Offline" }
+        val fake = FakeBillingDataSource(testOffers).apply { refreshError = TestMessages.offline }
         val vm = createViewModel(fake)
 
         assertEquals(testOffers.first(), vm.offerFor(SubscriptionTier.MINI))
         assertFalse(vm.canPurchase(SubscriptionTier.MINI))
-        assertEquals("Offline", vm.billingState.error)
+        assertEquals(TestMessages.offline, vm.billingState.error)
         assertNull(vm.actionError)
 
         fake.refreshError = null
@@ -162,16 +166,16 @@ class PricingViewModelRobolectricTest {
             SettingsRepository(FakeSettingsDataSource()), BillingRepository(fake), appScope
         )
         store.put("reminder", reminder)
-        fake.setState(fake.state.value.copy(error = "Der Kauf ist fehlgeschlagen."))
+        fake.setState(fake.state.value.copy(error = TestMessages.purchaseFailed))
         idle()
-        assertEquals("Der Kauf ist fehlgeschlagen.", vm.billingState.error)
+        assertEquals(TestMessages.purchaseFailed, vm.billingState.error)
         assertNull(vm.actionError)
 
         reminder.onForeground()
         idle()
 
         assertEquals(2, fake.refreshCount)
-        assertEquals("Der Kauf ist fehlgeschlagen.", vm.billingState.error)
+        assertEquals(TestMessages.purchaseFailed, vm.billingState.error)
         assertTrue(vm.canPurchase(SubscriptionTier.MINI))
         vm.clearError()
         idle()
@@ -193,7 +197,7 @@ class PricingViewModelRobolectricTest {
         try {
             runBlocking { vm.purchase(host.get(), SubscriptionTier.MINI) }
             idle()
-            assertEquals("Ein Kauf wartet noch auf Bestätigung.", vm.billingState.error)
+            assertEquals(TestMessages.second, vm.billingState.error)
             assertNull(vm.actionError)
             assertFalse(vm.isLaunchingPurchase)
             assertTrue(fake.launchedTiers.isEmpty())
@@ -216,7 +220,7 @@ class PricingViewModelRobolectricTest {
         val vm = createViewModel(fake)
         vm.reportManagementUnavailable()
         val message = vm.actionError
-        assertTrue(message!!.contains("play.google.com"))
+        assertTrue(message!!.text().contains("play.google.com"))
 
         fake.setState(BillingState(ownedTier = SubscriptionTier.MINI, isReady = true))
         idle()
@@ -228,17 +232,17 @@ class PricingViewModelRobolectricTest {
     fun `dismissing an old error preserves a newer repository or local failure`() {
         val fake = FakeBillingDataSource(testOffers)
         val vm = createViewModel(fake)
-        fake.setState(fake.state.value.copy(error = "Erster Fehler"))
+        fake.setState(fake.state.value.copy(error = TestMessages.first))
         idle()
         val displayed = vm.errors
 
-        fake.setState(fake.state.value.copy(error = "Neuer Fehler"))
+        fake.setState(fake.state.value.copy(error = TestMessages.second))
         vm.reportManagementUnavailable()
         vm.clearError(displayed)
         idle()
 
-        assertEquals("Neuer Fehler", vm.billingState.error)
-        assertTrue(vm.actionError!!.contains("play.google.com"))
+        assertEquals(TestMessages.second, vm.billingState.error)
+        assertTrue(vm.actionError!!.text().contains("play.google.com"))
     }
 
     @Test
@@ -304,7 +308,32 @@ class PricingViewModelRobolectricTest {
         runBlocking { vm.purchase(activity, SubscriptionTier.MINI) }
 
         assertTrue(fake.launchedTiers.isEmpty())
-        assertTrue(vm.actionError!!.contains("erneut"))
+        assertEquals(UiText.string(R.string.error_reopen_subscription_page), vm.actionError)
+    }
+
+    @Test
+    fun `equal resource errors are deduplicated and cleared across sources`() {
+        val fake = FakeBillingDataSource(testOffers)
+        val vm = createViewModel(fake)
+        val host = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = host.get()
+        host.pause().stop().destroy()
+
+        runBlocking { vm.purchase(activity, SubscriptionTier.MINI) }
+        val message = UiText.string(R.string.error_reopen_subscription_page)
+        fake.setState(fake.state.value.copy(error = message))
+        idle()
+
+        assertEquals(message, vm.actionError)
+        assertEquals(message, vm.billingState.error)
+        assertEquals(listOf(message), vm.errors)
+
+        vm.clearError(listOf(UiText.string(R.string.error_reopen_subscription_page)))
+        idle()
+
+        assertNull(vm.actionError)
+        assertNull(vm.billingState.error)
+        assertTrue(vm.errors.isEmpty())
     }
 
     @Test
@@ -385,11 +414,11 @@ class PricingViewModelRobolectricTest {
     fun `failed restore preserves paid ownership and never enables replacement purchase`() {
         val billing = FakeBillingDataSource(
             testOffers, BillingState(ownedTier = SubscriptionTier.POWER, isReady = true)
-        ).apply { refreshError = "Keine Verbindung" }
+        ).apply { refreshError = TestMessages.offline }
         val vm = createViewModel(billing)
 
         assertEquals(SubscriptionTier.POWER, vm.billingState.ownedTier)
-        assertEquals("Keine Verbindung", vm.billingState.error)
+        assertEquals(TestMessages.offline, vm.billingState.error)
         assertFalse(vm.canPurchase(SubscriptionTier.MINI))
         vm.clearError()
         idle()

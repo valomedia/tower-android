@@ -58,9 +58,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import media.valo.tower_android.R
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
+import media.valo.tower_android.utils.UiText
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -70,10 +72,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "PlayBillingDataSource"
-private const val ACKNOWLEDGEMENT_ERROR =
-    "Dein Kauf wurde erkannt, konnte aber noch nicht bestätigt werden."
-private const val PENDING_ERROR =
-    "Ein Kauf wartet noch auf Bestätigung. Bitte prüfe ihn bei Google Play."
+private val ACKNOWLEDGEMENT_ERROR = UiText.string(R.string.billing_error_acknowledgement)
+private val PENDING_ERROR = UiText.string(R.string.billing_error_pending)
 
 /** Translate a failed Play response into a user-facing error and log its response code. */
 internal fun BillingResult.requireSuccess(operation: String) {
@@ -84,16 +84,16 @@ internal fun BillingResult.requireSuccess(operation: String) {
     }
 }
 
-/** Map Play response codes to app-controlled German messages for pricing. */
-internal fun billingError(code: Int): String = when (code) {
+/** Map Play response codes to app-controlled messages for pricing. */
+internal fun billingError(code: Int): UiText = when (code) {
     BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED ->
-        "Es besteht bereits ein Abonnement. Bitte verwalte es bei Google Play."
+        UiText.string(R.string.billing_error_already_owned)
     BillingClient.BillingResponseCode.ITEM_UNAVAILABLE ->
-        "Dieses Abonnement ist bei Google Play derzeit nicht verfügbar."
+        UiText.string(R.string.billing_error_item_unavailable)
     BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
     BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED ->
-        "Käufe über Google Play sind auf diesem Gerät nicht verfügbar."
-    else -> "Google Play ist derzeit nicht erreichbar. Bitte versuche es erneut."
+        UiText.string(R.string.billing_error_unsupported)
+    else -> UiText.string(R.string.billing_error_unreachable)
 }
 
 /**
@@ -154,17 +154,17 @@ class PlayBillingDataSource internal constructor(
     private var checkout = Checkout.IDLE
 
     // Each operation clears its own error; publishError applies their display priority.
-    private var checkoutError: String? = null
+    private var checkoutError: UiText? = null
         set(value) {
             field = value
             publishError()
         }
-    private var refreshError: String? = null
+    private var refreshError: UiText? = null
         set(value) {
             field = value
             publishError()
         }
-    private var acknowledgementError: String? = null
+    private var acknowledgementError: UiText? = null
         set(value) {
             field = value
             publishError()
@@ -206,7 +206,7 @@ class PlayBillingDataSource internal constructor(
             serviceMutex.withLock { refreshLocked() }
         } catch (e: BillingException) {
             ownershipKnown = false
-            refreshError = e.message
+            refreshError = e.userMessage
         } finally {
             serviceWork--
             publishOwnership()
@@ -220,7 +220,7 @@ class PlayBillingDataSource internal constructor(
     private suspend fun launchPurchase(activity: WeakReference<Activity>, tier: SubscriptionTier) =
         withContext(dispatcher) {
             if (checkout != Checkout.IDLE || serviceWork > 0) {
-                fail("Bitte warte, bis der aktuelle Vorgang abgeschlossen ist.")
+                fail(UiText.string(R.string.billing_error_wait))
             }
             checkout = Checkout.PREFLIGHT
             var handedOff = false
@@ -234,11 +234,11 @@ class PlayBillingDataSource internal constructor(
                     val product = storeOperation("query purchase product") {
                         queryProducts(listOf(tier.productId))
                     }.firstOrNull { it.productId == tier.productId }
-                        ?: throw BillingException("Dieses Abonnement ist derzeit nicht verfügbar.")
+                        ?: throw BillingException(UiText.string(R.string.billing_error_subscription_unavailable))
                     val plan = product.monthlyBasePlan()
-                        ?: throw BillingException("Für dieses Abonnement ist kein monatlicher Tarif verfügbar.")
+                        ?: throw BillingException(UiText.string(R.string.billing_error_no_monthly_plan))
                     if (plan.offerToken.isBlank()) {
-                        throw BillingException("Dieses Abonnement ist derzeit nicht verfügbar.")
+                        throw BillingException(UiText.string(R.string.billing_error_subscription_unavailable))
                     }
                     // A purchase update may have arrived during the product query.
                     requireNoSubscription()
@@ -246,7 +246,7 @@ class PlayBillingDataSource internal constructor(
                         throw BillingException(billingError(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED))
                     }
                     val host = activity.get()?.takeUnless { it.isFinishing || it.isDestroyed }
-                        ?: throw BillingException("Bitte öffne die Abonnementseite erneut, um den Kauf zu starten.")
+                        ?: throw BillingException(UiText.string(R.string.error_reopen_subscription_page))
                     // Reserve checkout before launch to allow a synchronous listener to complete it.
                     // Play owns the reservation after accepting the launch request.
                     checkout = Checkout.AWAITING_CALLBACK
@@ -269,7 +269,7 @@ class PlayBillingDataSource internal constructor(
                     }
                 }
             } catch (e: BillingException) {
-                checkoutError = e.message
+                checkoutError = e.userMessage
                 throw e
             } finally {
                 if (!handedOff) checkout = Checkout.IDLE
@@ -483,7 +483,7 @@ class PlayBillingDataSource internal constructor(
         }
     }
 
-    private fun fail(message: String): Nothing {
+    private fun fail(message: UiText): Nothing {
         checkoutError = message
         throw BillingException(message)
     }
@@ -499,7 +499,7 @@ class PlayBillingDataSource internal constructor(
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "$operation timed out")
-            throw BillingException("Google Play antwortet nicht. Bitte versuche es erneut.")
+            throw BillingException(UiText.string(R.string.billing_error_timeout))
         } catch (e: CancellationException) {
             throw e
         } catch (e: BillingException) {

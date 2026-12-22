@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.screens.closed.ClosedScreenViewModel
 
@@ -93,7 +95,7 @@ fun ClosedScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Wir haben gerade geschlossen",
+            stringResource(R.string.closed_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(8.dp)
         )
@@ -102,7 +104,7 @@ fun ClosedScreen(
             modifier = Modifier.padding(8.dp)
         )
         Text(
-            "Wir arbeiten daran, diese Zeiten weiter auszubauen. Wenn du jetzt einen Termin mit uns hast, gehe auf Weiter. Ansonsten kannst du hier direkt deinen persönlichen Termin vereinbaren.",
+            stringResource(R.string.closed_message),
             modifier = Modifier.padding(8.dp)
         )
         Row(
@@ -115,7 +117,7 @@ fun ClosedScreen(
             TextButton(
                 onClick = { navController.navigate(route = HomeScreen) },
                 modifier = Modifier.semantics { traversalIndex = 1f }
-            ) { Text("Weiter") }
+            ) { Text(stringResource(R.string.action_continue)) }
 
             Spacer(modifier = Modifier.width(8.dp))
 
@@ -139,7 +141,7 @@ fun ClosedScreen(
                     }
                 },
                 modifier = Modifier.semantics { traversalIndex = 0f }
-            ) { Text("Termin vereinbaren") }
+            ) { Text(stringResource(R.string.closed_book_appointment)) }
         }
     }
 

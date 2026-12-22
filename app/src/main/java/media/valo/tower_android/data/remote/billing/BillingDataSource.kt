@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import media.valo.tower_android.model.BillingState
 import media.valo.tower_android.model.SubscriptionOffer
 import media.valo.tower_android.model.SubscriptionTier
+import media.valo.tower_android.utils.UiText
 
 /**
  * Store catalogue, ownership restoration, and checkout for subscription tiers.
@@ -79,12 +80,15 @@ interface BillingDataSource {
 /**
  * A store failure with a message suitable for display in pricing.
  *
- * @param message German user-facing explanation containing only app-controlled text.
- * @param cause Underlying failure, when available.
- * @property responseCode Play's machine-readable failure code, when available.
+ * The exception's own [message] is not for display:
+ * it is a debug representation of the resource ID and arguments in [userMessage].
+ *
+ * @param userMessage   Explanation containing only app-controlled text, resolved when presented.
+ * @param cause         Underlying failure, when available.
+ * @property responseCode   Play's machine-readable failure code, when available.
  */
 class BillingException(
-    message: String,
+    val userMessage: UiText,
     cause: Throwable? = null,
     val responseCode: Int? = null
-) : Exception(message, cause)
+) : Exception(userMessage.toString(), cause)

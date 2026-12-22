@@ -18,8 +18,10 @@
 
 package media.valo.tower_android.model
 
+import androidx.annotation.StringRes
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import media.valo.tower_android.R
 
 //
 //  Gender.kt
@@ -28,23 +30,22 @@ import kotlinx.serialization.Serializable
 
 /**
  * An `enum` representing the gender of a person as either male, female, or other.
+ *
+ * The serial and case names are contracts with the backend and the stored profile,
+ * so the user-facing wording lives in string resources instead of in [toString].
+ *
+ * @property labelRes   The string resource naming the case to the user.
  */
 @Serializable
-enum class Gender {
+enum class Gender(@param:StringRes val labelRes: Int) {
 
     @SerialName("M")
-    MALE {
-        override fun toString(): String = "Männlich"
-    },
+    MALE(R.string.gender_male),
 
     @SerialName("F")
-    FEMALE {
-        override fun toString(): String = "Weiblich"
-    },
+    FEMALE(R.string.gender_female),
 
     @SerialName("X")
-    OTHER {
-        override fun toString(): String = "Divers"
-    }
+    OTHER(R.string.gender_other)
 
 }

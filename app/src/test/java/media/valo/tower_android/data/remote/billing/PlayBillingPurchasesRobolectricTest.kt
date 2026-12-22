@@ -43,7 +43,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import media.valo.tower_android.TestMessages
 import media.valo.tower_android.model.SubscriptionTier
+import media.valo.tower_android.text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -126,7 +128,7 @@ class PlayBillingPurchasesRobolectricTest {
         assertFalse(source.state.value.hasPendingPurchase)
         for (tier in SubscriptionTier.entries) {
             val failure = expectBillingFailure { source.launchPurchase(activity, tier) }
-            assertTrue(failure.message!!.contains("Google Play"))
+            assertEquals(billingError(BillingResponseCode.ITEM_ALREADY_OWNED), failure.userMessage)
         }
         assertTrue(adapter.launches.isEmpty())
         assertTrue(adapter.productQueries.isEmpty())
@@ -207,7 +209,7 @@ class PlayBillingPurchasesRobolectricTest {
     @Test
     fun `unknown active callback survives failed reconciliation until an empty restore`() = billingTest {
         source.refreshPurchases()
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         adapter.update(BillingResponseCode.OK, listOf(subscriptionPurchase("legacy.subscription")))
         settle()
 
@@ -296,7 +298,7 @@ class PlayBillingPurchasesRobolectricTest {
             assertTrue(source.state.value.isProcessing)
             expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.BASIC) }
         }
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         source.refreshPurchases()
         assertTrue(source.state.value.isProcessing)
         assertEquals(1, adapter.launches.size)
@@ -314,7 +316,7 @@ class PlayBillingPurchasesRobolectricTest {
         )
         for ((code, inventory) in outcomes) billingTest {
             source.launchPurchase(activity, SubscriptionTier.MINI)
-            adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+            adapter.query = { throw BillingException(TestMessages.loadFailed) }
             adapter.update(code, inventory)
             settle()
             assertFalse(source.state.value.isProcessing)
@@ -370,7 +372,7 @@ class PlayBillingPurchasesRobolectricTest {
         adapter.launchResult = result(BillingResponseCode.ERROR)
         expectBillingFailure { source.launchPurchase(activity, SubscriptionTier.MINI) }
         assertFalse(source.state.value.isProcessing)
-        assertTrue(source.state.value.error!!.contains("Google Play"))
+        assertEquals(billingError(BillingResponseCode.ERROR), source.state.value.error)
         source.clearError()
         assertNull(source.state.value.error)
 
@@ -409,7 +411,7 @@ class PlayBillingPurchasesRobolectricTest {
         val checkoutError = source.state.value.error
         assertNotNull(checkoutError)
 
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         source.refreshPurchases()
         assertFalse(source.state.value.isReady)
         assertEquals(checkoutError, source.state.value.error)
@@ -470,7 +472,7 @@ class PlayBillingPurchasesRobolectricTest {
 
     @Test
     fun `successful refresh clears an earlier inventory failure`() = billingTest {
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         source.refreshPurchases()
         assertNotNull(source.state.value.error)
 
@@ -516,7 +518,7 @@ class PlayBillingPurchasesRobolectricTest {
     @Test
     fun `acknowledgement failure preserves ownership and retries on foreground restoration`() = billingTest {
         adapter.inventory = listOf(purchase())
-        adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
+        adapter.acknowledge = { throw BillingException(TestMessages.acknowledgeFailed) }
         source.refreshPurchases()
         settle()
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
@@ -535,7 +537,7 @@ class PlayBillingPurchasesRobolectricTest {
     @Test
     fun `checkout outcomes cannot erase an unresolved acknowledgement failure`() = billingTest {
         adapter.inventory = listOf(purchase())
-        adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
+        adapter.acknowledge = { throw BillingException(TestMessages.acknowledgeFailed) }
         source.refreshPurchases()
         settle()
         val acknowledgementError = source.state.value.error
@@ -557,13 +559,13 @@ class PlayBillingPurchasesRobolectricTest {
     @Test
     fun `failed refresh still retries acknowledgement without erasing checkout or refresh errors`() = billingTest {
         adapter.inventory = listOf(purchase())
-        adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
+        adapter.acknowledge = { throw BillingException(TestMessages.acknowledgeFailed) }
         source.refreshPurchases()
         settle()
         adapter.update(BillingResponseCode.ITEM_UNAVAILABLE)
         settle()
         val checkoutError = source.state.value.error
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         adapter.acknowledge = {}
         source.refreshPurchases()
         settle()
@@ -615,7 +617,7 @@ class PlayBillingPurchasesRobolectricTest {
             subscriptionPurchase(SubscriptionTier.BASIC.productId, token = "other-purchase")
         )
         adapter.acknowledge = { token ->
-            if (token == "test-purchase") throw BillingException("Bestätigung fehlgeschlagen.")
+            if (token == "test-purchase") throw BillingException(TestMessages.acknowledgeFailed)
         }
         source.refreshPurchases()
         settle()
@@ -632,7 +634,7 @@ class PlayBillingPurchasesRobolectricTest {
     fun `failed ownership query is not an empty inventory and cannot launch`() = billingTest {
         adapter.inventory = listOf(purchase(acknowledged = true))
         source.refreshPurchases()
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         source.refreshPurchases()
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
         assertFalse(source.state.value.isReady)
@@ -675,7 +677,7 @@ class PlayBillingPurchasesRobolectricTest {
     fun `listener delta does not erase known ownership if its reconciliation fails`() = billingTest {
         adapter.inventory = listOf(purchase(acknowledged = true))
         source.refreshPurchases()
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         adapter.update(BillingResponseCode.OK, emptyList())
         settle()
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
@@ -773,7 +775,8 @@ class PlayBillingPurchasesRobolectricTest {
             listOf(subscriptionPurchase(SubscriptionTier.MINI.productId, token = secret))
         )
         settle()
-        assertFalse(source.state.value.error!!.contains(secret))
+        assertFalse(source.state.value.error!!.toString().contains(secret))
+        assertFalse(source.state.value.error!!.text().contains(secret))
         assertTrue(ShadowLog.getLogs().none { it.msg.contains(secret) })
     }
 
@@ -799,7 +802,7 @@ class PlayBillingPurchasesRobolectricTest {
 
     @Test
     fun `confirmed callback is acknowledged even when inventory reconciliation fails`() = billingTest {
-        adapter.query = { throw BillingException("Käufe konnten nicht geladen werden.") }
+        adapter.query = { throw BillingException(TestMessages.loadFailed) }
         adapter.update(BillingResponseCode.OK, listOf(purchase()))
         settle()
         assertEquals(SubscriptionTier.MINI, source.state.value.ownedTier)
@@ -853,7 +856,7 @@ class PlayBillingPurchasesRobolectricTest {
         adapter.inventory = listOf(purchase())
         adapter.acknowledge = {
             if (adapter.acknowledgements.size == 1) {
-                throw BillingException("Nicht gefunden", responseCode = BillingResponseCode.ITEM_NOT_OWNED)
+                throw BillingException(TestMessages.loadFailed, responseCode = BillingResponseCode.ITEM_NOT_OWNED)
             }
         }
         source.refreshPurchases()
@@ -869,7 +872,7 @@ class PlayBillingPurchasesRobolectricTest {
     fun `lost acknowledgement response recovers when Play reports acknowledged or absent`() {
         for (inventory in listOf(emptyList(), listOf(purchase(acknowledged = true)))) billingTest {
             adapter.inventory = listOf(purchase())
-            adapter.acknowledge = { throw BillingException("Bestätigung fehlgeschlagen.") }
+            adapter.acknowledge = { throw BillingException(TestMessages.acknowledgeFailed) }
             source.refreshPurchases()
             settle()
             assertNotNull(source.state.value.error)
@@ -891,7 +894,7 @@ class PlayBillingPurchasesRobolectricTest {
             settle()
             adapter.inventory = inventory
             source.refreshPurchases()
-            answer.completeExceptionally(BillingException("Bestätigung fehlgeschlagen."))
+            answer.completeExceptionally(BillingException(TestMessages.acknowledgeFailed))
             settle()
             assertEquals(listOf("test-purchase"), adapter.acknowledgements)
             assertNull(source.state.value.error)

@@ -32,6 +32,7 @@ import media.valo.tower_android.model.SubscriptionTier
 import media.valo.tower_android.data.remote.billing.BillingDataSource
 import media.valo.tower_android.data.remote.billing.BillingException
 import media.valo.tower_android.model.SubscriptionOffer
+import media.valo.tower_android.utils.UiText
 
 /**
  * A fake implementation of `BillingDataSource`.
@@ -51,8 +52,8 @@ class FakeBillingDataSource(
     var refreshCount = 0
         private set
     val launchedTiers = mutableListOf<SubscriptionTier>()
-    var refreshError: String? = null
-    var launchError: String? = null
+    var refreshError: UiText? = null
+    var launchError: UiText? = null
 
     fun setState(state: BillingState) {
         checkoutError = state.error
@@ -68,11 +69,11 @@ class FakeBillingDataSource(
 
     override suspend fun launchPurchase(activity: Activity, tier: SubscriptionTier) {
         val error = launchError ?: when {
-            state.value.isProcessing -> "Bitte warte, bis der aktuelle Vorgang abgeschlossen ist."
-            state.value.hasPendingPurchase -> "Ein Kauf wartet noch auf Bestätigung."
+            state.value.isProcessing -> UiText.string(R.string.billing_error_wait)
+            state.value.hasPendingPurchase -> UiText.string(R.string.billing_error_pending)
             state.value.hasActiveSubscription || state.value.hasSuspendedSubscription ->
-                "Es besteht bereits ein Abonnement."
-            !state.value.isReady -> "Google Play ist derzeit nicht erreichbar."
+                UiText.string(R.string.billing_error_already_owned)
+            !state.value.isReady -> UiText.string(R.string.billing_error_unreachable)
             else -> null
         }
         checkoutError = error
@@ -90,6 +91,6 @@ class FakeBillingDataSource(
     }
 
     override suspend fun getSubscriptionOffers(): List<SubscriptionOffer> =
-        offers ?: throw BillingException("Google Play ist derzeit nicht erreichbar.")
+        offers ?: throw BillingException(UiText.string(R.string.billing_error_unreachable))
 
 }

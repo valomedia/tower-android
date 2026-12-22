@@ -47,14 +47,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -86,6 +89,7 @@ import media.valo.tower_android.ui.routes.home.HomeScreen
 import media.valo.tower_android.ui.routes.pricing.PricingScreen
 import media.valo.tower_android.utils.CoroutineScopeModule
 import media.valo.tower_android.utils.JsonModule
+import media.valo.tower_android.utils.asString
 
 //
 //  CallScreen.kt
@@ -123,6 +127,9 @@ fun CallScreen(
     val activity = LocalActivity.current
     val sessionState = viewModel.sessionState
     val statusMessage = viewModel.sessionStatusMessage
+    // Resolved in composition, because the effects and callbacks below are not composable.
+    val statusText = statusMessage.asString()
+    val callFailedMessage by rememberUpdatedState(stringResource(R.string.call_error_failed))
     val skipInitialDisconnectedAnnouncement = remember {
         mutableStateOf(sessionState == AssistanceSessionState.DISCONNECTED)
     }
@@ -149,7 +156,7 @@ fun CallScreen(
         if (viewModel.sessionState == AssistanceSessionState.DISCONNECTED) {
             viewModel.startSession {
                 viewModel.appScope.launch {
-                    snackbarHostState.showSnackbar("Anruf fehlgeschlagen, bitte erneut versuchen.")
+                    snackbarHostState.showSnackbar(callFailedMessage)
                 }
             }
         }
@@ -166,14 +173,14 @@ fun CallScreen(
         }
     }
 
-    LaunchedEffect(sessionState, statusMessage) {
+    LaunchedEffect(sessionState, statusText) {
         if (skipInitialDisconnectedAnnouncement.value
             && sessionState == AssistanceSessionState.DISCONNECTED) {
             skipInitialDisconnectedAnnouncement.value = false
             return@LaunchedEffect
         }
         skipInitialDisconnectedAnnouncement.value = false
-        announceStateChange(context, accessibilityManager, statusMessage)
+        announceStateChange(context, accessibilityManager, statusText)
     }
 
     LaunchedEffect(
@@ -254,14 +261,14 @@ private fun NormalUi(
                 )
             }
             Text(
-                viewModel.sessionStatusMessage,
+                viewModel.sessionStatusMessage.asString(),
                 modifier = Modifier
                     .padding(8.dp)
                     .semantics { hideFromAccessibility() })
             ExtendedFloatingActionButton(
                 onClick = { viewModel.endSession() },
-                icon = { Icon(Icons.Filled.Phone, "Auflegen") },
-                text = { Text(text = "Auflegen") },
+                icon = { Icon(Icons.Filled.Phone, stringResource(R.string.call_hang_up)) },
+                text = { Text(text = stringResource(R.string.call_hang_up)) },
                 containerColor = Color.Red,
                 modifier = Modifier.padding(16.dp)
             )

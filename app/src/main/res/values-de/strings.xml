@@ -1,0 +1,260 @@
+<!--~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  ~ Copyright (c) 2024-2026 valo.media GmbH                                   ~
+  ~ All rights reserved.                                                      ~
+  ~                                                                           ~
+  ~ This program is free software: you can redistribute it and/or modify      ~
+  ~ it under the terms of the GNU Affero General Public License as            ~
+  ~ published by the Free Software Foundation, either version 3 of the        ~
+  ~ License, or (at your option) any later version.                           ~
+  ~                                                                           ~
+  ~ This program is distributed in the hope that it will be useful,           ~
+  ~ but WITHOUT ANY WARRANTY; without even the implied warranty of            ~
+  ~ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             ~
+  ~ GNU Affero General Public License for more details.                       ~
+  ~                                                                           ~
+  ~ You should have received a copy of the GNU Affero General Public License  ~
+  ~ along with this program.  If not, see <https://www.gnu.org/licenses/>.    ~
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~-->
+
+<!--
+  - strings.xml
+  - Tower_Android
+  -->
+
+<resources>
+    <string name="nav_back">Zurück</string>
+    <string name="nav_menu">Menü</string>
+    <string name="nav_more">Mehr</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="nav_contact">Kontakt</string>
+    <string name="nav_about">Über</string>
+    <string name="nav_news">Neuigkeiten</string>
+    <string name="menu_home">Startseite</string>
+    <string name="menu_profile">Benutzerprofil</string>
+    <string name="menu_subscription">Abo</string>
+    <string name="badge_subscription_active">Abo aktiv</string>
+    <string name="badge_subscription_suspended">Abo ausgesetzt</string>
+    <string name="badge_purchase_pending">Kauf ausstehend</string>
+    <string name="badge_free">Kostenlos</string>
+    <string name="action_continue">Weiter</string>
+    <string name="permissions_rationale">Um Dir helfen zu können, benötigen wir Deine Erlaubnis,
+        auf die Anruffunktionen deines Telefons zuzugreifen und Kamera und Mikrofon einzuschalten.</string>
+    <string name="field_first_name">Vorname</string>
+    <string name="field_last_name">Nachname</string>
+    <string name="field_email">Email</string>
+    <string name="field_phone">Telefon</string>
+    <string name="field_gender">Geschlecht</string>
+    <string name="field_birthdate">Geburtsdatum</string>
+    <string name="field_required">Erforderlich</string>
+    <string name="field_optional">Optional</string>
+    <string name="home_call_now">Jetzt anrufen</string>
+    <string name="call_hang_up">Auflegen</string>
+    <string name="call_error_failed">Anruf fehlgeschlagen, bitte erneut versuchen.</string>
+    <string name="call_state_initializing">Verbindung herstellen…</string>
+    <string name="call_state_waiting">Warten auf Assistenz…</string>
+    <string name="call_state_connecting">Anrufaufbau…</string>
+    <string name="call_state_connected">Verbunden</string>
+    <string name="call_state_disconnected">Verbindung getrennt</string>
+    <string name="call_queue_next">Wir sind gleich für dich da</string>
+    <string name="call_history_unavailable">Diese Funktion befindet sich noch in Entwicklung und ist nicht verfügbar.</string>
+    <string name="closed_title">Wir haben gerade geschlossen</string>
+    <string name="closed_message">Wir arbeiten daran, diese Zeiten weiter auszubauen.
+        Wenn du jetzt einen Termin mit uns hast, gehe auf Weiter.
+        Ansonsten kannst du hier direkt deinen persönlichen Termin vereinbaren.</string>
+    <string name="closed_book_appointment">Termin vereinbaren</string>
+    <string name="outdated_title">Deine App benötigt ein Update</string>
+    <string name="outdated_subtitle">Bitte aktualisiere TOWER Assist über den Play Store, bevor du einen Anruf startest</string>
+    <string name="outdated_message">Wir arbeiten kontinuierlich daran, unser Angebot zu verbessern.
+        Gelegentlich ist es dafür notwendig, die App zu aktualisieren.
+        Um die App zu aktualisieren, musst du zum Play Store gehen und dort auf „aktualisieren“ tippen.
+        Bevor du deine App aktualisiert hast, kannst du leider keinen Anruf starten.</string>
+    <string name="connection_error_title">Verbindung fehlgeschlagen</string>
+    <string name="connection_error_message">Bitte überprüfe ob du mit dem Internet verbunden bist,
+        und die aktuelle Version der Tower-Assist-App installiert hast.
+        Wenn das Problem weiterhin auftritt, versuche es später erneut,
+        oder wende dich an unseren Support: %1$s</string>
+    <string name="connection_error_retry">Erneut versuchen</string>
+    <string name="login_welcome">Willkommen bei</string>
+    <string name="signup_title">Angaben zu dir</string>
+    <string name="signup_intro">Verrate uns bitte deinen Namen, damit wir dich bei Anrufen besser ansprechen können.</string>
+    <string name="signup_newsletter">Ich möchte euren monatlichen Newsletter erhalten</string>
+    <string name="signup_submit">Anmelden</string>
+    <string name="contact_title">Kontakt</string>
+    <string name="contact_intro">Wir freuen uns über deine Fragen und Anregungen.
+        Schreib uns jederzeit eine Mail oder ruf uns an.
+        Wir sind von Montag bis Freitag zwischen 9 und 17 Uhr erreichbar.
+        Weitere Infos findest du auf unserer Webseite.</string>
+    <string name="contact_mail_label">Mail:</string>
+    <string name="contact_phone_label">Telefon:</string>
+    <string name="contact_web_label">Web:</string>
+    <string name="contact_provider">Tower Assist ist ein Angebot von:</string>
+    <string name="contact_source_label">Quellcode:</string>
+    <string name="about_title">App Info</string>
+    <string name="about_identifier">Identifier</string>
+    <string name="about_version">Version</string>
+    <string name="about_build">Build</string>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_server">Server</string>
+    <string name="profile_title">Benutzerprofil</string>
+    <string name="news_title">Neuigkeiten</string>
+    <string name="gender_male">Männlich</string>
+    <string name="gender_female">Weiblich</string>
+    <string name="gender_other">Divers</string>
+    <string name="enum_no_selection">Keine Angabe</string>
+    <string name="enum_select_option">Option auswählen</string>
+    <string name="enum_clear">Angabe löschen</string>
+    <string name="date_select">Datum auswählen</string>
+    <string name="date_clear">Datum löschen</string>
+    <string name="dialog_ok">Ok</string>
+    <string name="dialog_cancel">Abbrechen</string>
+    <string name="pricing_title">Unsere Abos</string>
+    <string name="pricing_refresh_action">Abos aktualisieren und Käufe wiederherstellen</string>
+    <string name="pricing_trial_ended">Deine kostenlose Testphase ist beendet.</string>
+    <string name="pricing_trial_not_started">Deine kostenlose Testphase beginnt mit deinem ersten verbundenen Anruf.</string>
+    <string name="pricing_continue_free">Kostenlos weiter nutzen</string>
+    <string name="pricing_continue_free_pending">Kostenlos weiternutzen storniert keinen ausstehenden Kauf.</string>
+    <string name="pricing_active_tier">Dein Abo %1$s ist aktiv.</string>
+    <string name="pricing_active">Dein Abo ist aktiv.</string>
+    <string name="pricing_suspended">Ein Abonnement ist pausiert oder ausgesetzt.
+        Bitte verwalte es bei Google Play.</string>
+    <string name="pricing_no_plan_change">Ein Tarifwechsel ist in der App nicht möglich.
+        Verwalten oder kündigen kannst du es bei Google Play.</string>
+    <string name="pricing_manage">Abo bei Google Play verwalten</string>
+    <string name="pricing_pending_notice">Dein Kauf wartet auf Bestätigung durch Google Play.
+        Bitte schließe keinen weiteren Kauf ab.</string>
+    <string name="pricing_loading">Abos werden geladen…</string>
+    <string name="pricing_processing">Dein Kauf wird verarbeitet…</string>
+    <string name="pricing_play_unavailable">Google Play ist derzeit nicht verfügbar.
+        Du kannst kostenlos weiter nutzen.</string>
+    <string name="pricing_guarantee">Erfolgsgarantie: wenn wir gemeinsam nicht erfolgreich waren, werden keine Minuten verbraucht.</string>
+    <string name="pricing_error_trial_unavailable">Die verbleibende Testphase konnte nicht geladen werden.</string>
+    <string name="pricing_error_offers">Preise konnten nicht geladen werden.
+        Bitte versuche es erneut.</string>
+    <string name="pricing_error_management_unavailable">Google Play konnte nicht geöffnet werden.
+        Verwalte dein Abo unter %1$s.</string>
+    <string name="error_reopen_subscription_page">Bitte öffne die Abonnementseite erneut, um den Kauf zu starten.</string>
+    <string name="tier_price_per_month">%1$s pro Monat</string>
+    <string name="tier_price_loading">Preis wird geladen…</string>
+    <string name="tier_price_unavailable">Preis derzeit nicht verfügbar</string>
+    <string name="tier_active">Aktives Abo</string>
+    <string name="tier_subscribe">%1$s abonnieren</string>
+    <string name="billing_error_acknowledgement">Dein Kauf wurde erkannt, konnte aber noch nicht bestätigt werden.</string>
+    <string name="billing_error_pending">Ein Kauf wartet noch auf Bestätigung.
+        Bitte prüfe ihn bei Google Play.</string>
+    <string name="billing_error_already_owned">Es besteht bereits ein Abonnement.
+        Bitte verwalte es bei Google Play.</string>
+    <string name="billing_error_item_unavailable">Dieses Abonnement ist bei Google Play derzeit nicht verfügbar.</string>
+    <string name="billing_error_unsupported">Käufe über Google Play sind auf diesem Gerät nicht verfügbar.</string>
+    <string name="billing_error_unreachable">Google Play ist derzeit nicht erreichbar.
+        Bitte versuche es erneut.</string>
+    <string name="billing_error_wait">Bitte warte, bis der aktuelle Vorgang abgeschlossen ist.</string>
+    <string name="billing_error_subscription_unavailable">Dieses Abonnement ist derzeit nicht verfügbar.</string>
+    <string name="billing_error_no_monthly_plan">Für dieses Abonnement ist kein monatlicher Tarif verfügbar.</string>
+    <string name="billing_error_timeout">Google Play antwortet nicht.
+        Bitte versuche es erneut.</string>
+    <string name="billing_error_preview_unavailable">Käufe sind in der Vorschau nicht verfügbar.</string>
+    <string name="voucher_title">Gutschein einlösen</string>
+    <string name="voucher_redeemed">Gutschein erfolgreich eingelöst.</string>
+    <string name="voucher_valid_until">Gültig bis: %1$s, %2$s</string>
+    <string name="voucher_redeem_another">Weiteren Gutschein einlösen</string>
+    <string name="voucher_code_label">Gutscheincode</string>
+    <string name="voucher_submitting">Gutschein wird eingelöst …</string>
+    <string name="voucher_redeem">Einlösen</string>
+    <string name="voucher_error_format">Bitte gib einen Gutscheincode im Format %1$s ein.</string>
+    <string name="voucher_error_missing_user">Bitte starte die App neu, um deine Registrierung abzuschließen.</string>
+    <string name="voucher_error_invalid_request">Die Einlösung wurde abgelehnt.
+        Bitte prüfe den Gutscheincode.</string>
+    <string name="voucher_error_not_redeemable">Dieser Gutschein ist unbekannt, abgelaufen oder wurde bereits eingelöst.</string>
+    <string name="voucher_error_unconfirmed">Die Einlösung konnte nicht bestätigt werden.
+        Der Gutschein könnte bereits eingelöst sein.
+        Bitte wende dich bei Unklarheiten an uns.</string>
+    <string name="release_notes_1_7_0"><![CDATA[Gutscheine kannst du jetzt direkt in der App einlösen: Unter „Abo“ gibst du den Code ein.
+        Außerdem haben wir wie bei jedem Update kleine Fehler behoben und die App etwas schneller gemacht.
+        Fragen dazu?
+        Schreib uns an <u><a href=\"mailto:info@tower-assist.de\">info@tower-assist.de</a></u>.]]></string>
+    <string name="release_notes_1_6_0"><![CDATA[Ab sofort kannst du dein Minutenpaket direkt in der App auswählen und kaufen.
+        Du findest die Pakete unter „Abo“.
+        Außerdem haben wir wie bei jedem Update kleine Fehler behoben und die App etwas schneller gemacht.]]></string>
+    <string name="release_notes_1_5_0"><![CDATA[Kurz nach dem letzten Update folgt der nächste Schritt:
+        Unter „Abo“ findest du jetzt alle Minutenpakete mit ihren Preisen.
+        Hast du Fragen dazu?
+        Ruf uns gern an, wir erklären dir alles in Ruhe.
+        Außerdem haben wir wie bei jedem Update kleine Fehler behoben und die App etwas schneller gemacht.]]></string>
+    <string name="release_notes_1_4_1"><![CDATA[<b>Neu: Minutenpakete und Open Source</b><br><br>Ab sofort gibt es Minutenpakete.
+        Damit kaufst du Zeit mit unserer Assistenz.
+        Du wählst das Paket, das zu dir passt, und buchst es direkt hier in der App.
+        Außerdem ist die TOWER Assist App jetzt Open Source.
+        Das heißt, ihr Bauplan ist öffentlich und alle können nachprüfen, wie sie funktioniert.
+        An der Bedienung ändert sich nichts.
+        Wenn du Fragen hast, ruf uns einfach an.
+        Wir helfen dir gern.]]></string>
+    <string name="release_notes_1_4_0"><![CDATA[<b>Herzlich willkommen in der TOWER Assist App</b><br><br>Wenn du diesen Text lesen oder hören kannst,
+        hat alles geklappt: Du bist in der richtigen App.
+        Hier findest du TOWER Assist genauso wie bisher.
+        Die neue TOWER Assist App sieht fast genauso aus wie die bisherige TOWER Fernassistenz App.
+        Das ist so gewollt.
+        Auch mit TalkBack fühlt sie sich vertraut an.
+        Du kannst die TOWER Fernassistenz App jetzt von deinem Handy löschen.
+        Für TOWER brauchst du ab jetzt nur noch die TOWER Assist App.
+        Wenn du unsicher bist oder Fragen hast, ruf uns einfach an.
+        Wir helfen dir gern.]]></string>
+    <string name="release_notes_1_3_0"><![CDATA[<b>Wir sind umgezogen!</b><br><br>Bitte installiere die neue TOWER Assist App,
+        damit du unsere Assistenz weiterhin wie gewohnt nutzen kannst.
+        Die bisherige TOWER Fernassistenz App wird ab jetzt nicht mehr gepflegt und demnächst abgeschaltet.
+        Die neue App gehört zur TOWER Assist GmbH und ersetzt die bisherige App.
+        Alles andere bleibt wie gewohnt.<br><br><u><a href=\"https://tower-assist.de/app\">TOWER Assist App jetzt installieren</a></u>]]></string>
+    <string name="release_notes_1_2_0"><![CDATA[Unter „Neuigkeiten“ im Menü oben rechts kannst du jederzeit nachlesen,
+        was sich in der App geändert hat.
+        Nach einem Update zeigen wir dir die Neuigkeiten einmal automatisch.<br><br><b>Wichtige Info</b>:
+        Der Fernassistenzservice wird bald kostenpflichtig.
+        Fünf Minuten Fernassistenz pro Monat werden weiterhin kostenlos sein.
+        Zu den genauen Preisen und Konditionen informieren wir dich über unsere üblichen Kanäle und natürlich auch in der App.]]></string>
+    <string name="release_notes_1_1_1"><![CDATA[Wenn du einen Anruf gleich wieder beendest, kannst du jetzt sofort erneut anrufen.]]></string>
+    <string name="release_notes_1_1_0"><![CDATA[Termine können jetzt auch außerhalb der Öffnungszeiten vereinbart werden.
+        Die Eingabe der E-Mail Adresse ist verpflichtend.
+        Der Kontaktbildschirm ist noch barrierefreier.
+        Wenn während einem Anruf der/die Assistent/in die Kamera wechselt oder ein Foto aufnimmt,
+        gibt es einen Signalton.
+        Der/Die Assistent/in kann bei einem Anruf die Taschenlampe einschalten,
+        um besser sehen zu können.]]></string>
+    <string name="release_notes_1_0_0"><![CDATA[Die erste Version von TOWER Fernassistenz.
+        Du siehst auf einen Blick, wann die Fernassistenz für dich erreichbar ist,
+        und erreichst uns über den Kontaktbildschirm auf allen Wegen.
+        Während eines Anrufs kann der/die Assistent/in zwischen deinen Kameras wechseln und Fotos aufnehmen.
+        Der Anruf läuft weiter, wenn du zwischendurch etwas anderes am Handy machst,
+        und die App lässt sich hochkant und quer benutzen.
+        Unseren Newsletter kannst du direkt bei der Anmeldung abonnieren,
+        und die App sagt dir Bescheid, wenn du sie aktualisieren musst.]]></string>
+    <plurals name="badge_trial_days">
+        <item quantity="one">Testphase: %d Tag</item>
+        <item quantity="other">Testphase: %d Tage</item>
+    </plurals>
+    <plurals name="call_queue_ahead">
+        <item quantity="one">Eine Person vor dir</item>
+        <item quantity="other">%d Personen vor dir</item>
+    </plurals>
+    <plurals name="pricing_trial_days_remaining">
+        <item quantity="one">Deine Testphase läuft noch %d Tag.</item>
+        <item quantity="other">Deine Testphase läuft noch %d Tage.</item>
+    </plurals>
+    <plurals name="pricing_trial_started">
+        <item quantity="one">Deine kostenlose Testphase hat begonnen und läuft %d Tag.</item>
+        <item quantity="other">Deine kostenlose Testphase hat begonnen und läuft %d Tage.</item>
+    </plurals>
+    <plurals name="pricing_free_minutes">
+        <item quantity="one">Jeden Monat bekommst du %d Minute Fernassistenz geschenkt, mit oder ohne Abo.
+            Wenn du mehr Minuten brauchst, kannst du jederzeit ein Abo wählen
+            – auch vor oder während deiner kostenlosen Testphase.</item>
+        <item quantity="other">Jeden Monat bekommst du %d Minuten Fernassistenz geschenkt, mit oder ohne Abo.
+            Wenn du mehr Minuten brauchst, kannst du jederzeit ein Abo wählen
+            – auch vor oder während deiner kostenlosen Testphase.</item>
+    </plurals>
+    <plurals name="tier_minutes_per_month">
+        <item quantity="one">%d Minute pro Monat</item>
+        <item quantity="other">%d Minuten pro Monat</item>
+    </plurals>
+    <plurals name="voucher_balance">
+        <item quantity="one">Guthaben: %1$d Minute</item>
+        <item quantity="other">Guthaben: %1$d Minuten</item>
+    </plurals>
+</resources>
